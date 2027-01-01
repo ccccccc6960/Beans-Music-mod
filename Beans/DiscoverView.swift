@@ -320,7 +320,7 @@ struct DiscoverView: View {
         }
     }
 
-    /// 顶部区：平台切换 + 刷新按钮（无问候语）
+    /// 顶部区：平台切换 + 刷新按钮（问候语已删）
     private var header: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .center) {
@@ -453,6 +453,89 @@ struct DiscoverView: View {
         .disabled(homeProviders.count < 2)
     }
 
+
+    private var greeting: String {
+        let custom = homeGreetingText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !custom.isEmpty { return custom }
+        let hour = Calendar.current.component(.hour, from: Date())
+        switch hour {
+        case 5..<12: return "早上好"
+        case 12..<18: return "下午好"
+        default: return "晚上好"
+        }
+    }
+
+    private var greetingLines: [String] {
+        let custom = homeGreetingText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if custom.isEmpty { return [greeting] }
+        return custom.components(separatedBy: .newlines)
+    }
+
+    private func greetingLineSize(_ index: Int) -> CGFloat {
+        guard index < 3 else { return CGFloat(homeGreetingSize) }
+        let value: Double
+        switch index {
+        case 0: value = homeGreetingLine1Size
+        case 1: value = homeGreetingLine2Size
+        default: value = homeGreetingLine3Size
+        }
+        return CGFloat(value > 0 ? value : homeGreetingSize)
+    }
+
+    private func greetingLineColor(_ index: Int) -> Color {
+        guard index < 3 else { return homeGreetingColor }
+        let raw: String
+        switch index {
+        case 0: raw = homeGreetingLine1ColorHex
+        case 1: raw = homeGreetingLine2ColorHex
+        default: raw = homeGreetingLine3ColorHex
+        }
+        return Color(hex: raw) ?? homeGreetingColor
+    }
+
+    private func greetingLineStyle(_ index: Int) -> AnyShapeStyle {
+        let color = greetingLineColor(index)
+        if homeGreetingGradient {
+            let startHex: String
+            let endHex: String
+            switch index {
+            case 0:
+                startHex = homeGreetingLine1GradientStartHex
+                endHex = homeGreetingLine1GradientEndHex
+            case 1:
+                startHex = homeGreetingLine2GradientStartHex
+                endHex = homeGreetingLine2GradientEndHex
+            case 2:
+                startHex = homeGreetingLine3GradientStartHex
+                endHex = homeGreetingLine3GradientEndHex
+            default:
+                startHex = ""
+                endHex = ""
+            }
+            let start = Color(hex: startHex) ?? Color(hex: homeGreetingGradientStartHex) ?? color
+            let end = Color(hex: endHex) ?? Color(hex: homeGreetingGradientEndHex) ?? color.opacity(0.42)
+            return AnyShapeStyle(LinearGradient(
+                colors: [start, end],
+                startPoint: .top,
+                endPoint: .bottom
+            ))
+        }
+        return AnyShapeStyle(color)
+    }
+
+    private func greetingLineOffsetY(_ index: Int) -> CGFloat {
+        guard index < 3 else { return 0 }
+        switch index {
+        case 0: return CGFloat(homeGreetingLine1OffsetY)
+        case 1: return CGFloat(homeGreetingLine2OffsetY)
+        default: return CGFloat(homeGreetingLine3OffsetY)
+        }
+    }
+
+    private var homeGreetingColor: Color {
+        if let color = Color(hex: homeGreetingColorHex) { return color }
+        return Color.beansLabel
+    }
 
     private var discoverLoadingState: some View {
         VStack(alignment: .leading, spacing: isNativeClean ? 34 : 26) {
