@@ -152,85 +152,11 @@ struct ProfileView: View {
     }
 
     var body: some View {
-        let _ = theme.accent
-        ZStack {
-            if forceHomeBackdrop || !usesSharedRootBackdrop {
-                // 头像入口作为主页延伸时始终沿用主页壁纸；常规“我的”页继续遵循同步开关。
-                GlassBackdrop(
-                    customColor: forceHomeBackdrop ? theme.customBackground : (theme.backgroundSyncAll ? theme.customBackground : nil),
-                    homeMode: forceHomeBackdrop
-                )
-            }
-            // 实例级 UITabBar 清透风格（固定全透明，无需调节）
-            TabBarAppearanceConfigurator()
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: isNativeClean ? 26 : 22) {
-                    if isNativeClean {
-                        appleHeader
-                    } else {
-                        header
-                    }
-                    customAvatarCard
-                    communityCard
-                    easterEggCard
-                    profileVersionFooter
-                }
-                .padding(.horizontal, isNativeClean ? 24 : 16)
-                .padding(.top, isNativeClean ? 14 : 8)
-                .padding(.bottom, 190)
-                .beansAdaptiveContentWidth()
-            }
-            .beansScrollIndicatorsHidden()
-        }
-        .task {
-            guard !didRefreshProfileAccount else { return }
-            didRefreshProfileAccount = true
-            await auth.refreshAccount()
-            if qqAuth.isLoggedIn {
-                await qqAuth.fetchVIPStatus()
-            }
-        }
-        .background {
-            HighRefreshConfigurator()
-                .frame(width: 0, height: 0)
-                .allowsHitTesting(false)
-        }
-        .sheet(isPresented: $showHistory) {
-            HistoryView()
-                .environmentObject(player)
-                .environmentObject(auth)
-                .environmentObject(theme)
-        }
-        .sheet(isPresented: $showAvatarPicker) {
-            WallpaperPhotoPicker(allowsMultiple: false) { data in
-                avatarStore.save(data: data)
-            }
-        }
-        .sheet(isPresented: $showSettings) {
-            settingsScreen(SettingsView(onClose: { showSettings = false }))
-                .modifier(BeansSheetModifier(detents: [.fraction(0.62), .large], dragIndicator: true))
-                .modifier(SettingsLiquidSheetPresentation())
-        }
-        .alert("检查更新", isPresented: $showUpdateResult, presenting: updateResult) { result in
-            switch result {
-            case .update(let info):
-                Button("立即更新") { UIApplication.shared.open(info.htmlURL) }
-                Button("取消", role: .cancel) {}
-            case .upToDate:
-                Button("好", role: .cancel) {}
-            case .failed:
-                Button("好", role: .cancel) {}
-            }
-        } message: { result in
-            switch result {
-            case .update(let info):
-                Text("发现新版本 \(info.version)，是否前往 GitHub 下载更新？")
-            case .upToDate:
-                Text("当前已是最新版本 \(UpdateChecker.currentVersion)")
-            case .failed:
-                Text("检查失败，请检查网络后重试")
-            }
-        }
+        // 「我的」页内容全部去掉，直接展示设置内容。
+        SettingsView()
+            .environmentObject(theme)
+            .environmentObject(player)
+            .environmentObject(auth)
     }
 
     private var totalPlayCount: Int {
@@ -966,7 +892,7 @@ struct SettingsView: View {
     @AppStorage("beans.showThirdPartyVIPNotice") private var showThirdPartyVIPNotice = true
     @AppStorage("beans.showSongVIPBadge") private var showSongVIPBadge = true
     /// 高刷新率请求，默认开启
-    @AppStorage("beans.enableHighRefresh") private var enableHighRefresh = false
+    @AppStorage("beans.enableHighRefresh120") private var enableHighRefresh = true
     @AppStorage("beans.showExclusiveBadge") private var showExclusiveBadge = true
     @AppStorage("beans.showDeveloperTools") private var showDeveloperTools = false
     @AppStorage("beans.audio.mixothers.v1") private var mixesWithOthers = false
@@ -1382,9 +1308,6 @@ struct SettingsView: View {
             } else {
                 settingsContentReady = true
             }
-            if #unavailable(iOS 26) {
-                HighRefreshKeeper.shared.suspendTemporarily()
-            }
         }
         .sheet(isPresented: $showWallpaperPicker) {
             WallpaperPhotoPicker { data in
@@ -1480,19 +1403,25 @@ struct SettingsView: View {
             Button("取消", role: .cancel) {}
         }
         .onAppear {
-            homeRenderingPaused = true
+            if onClose != nil { homeRenderingPaused = true }
         }
         .onDisappear {
-            homeRenderingPaused = false
-            if #unavailable(iOS 26) {
-                HighRefreshKeeper.shared.resumeAfterTemporaryPause()
-            }
+            if onClose != nil { homeRenderingPaused = false }
         }
     }
 
     private var settingsScrollContent: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
+                HStack(alignment: .center) {
+                    Text("设置")
+                        .font(BeansFont.appFont(30, .bold))
+                        .foregroundStyle(Color.beansLabel)
+                    Spacer()
+                    if onClose != nil {
+                        GlassIconButton(systemName: "xmark", forceLiquid: true) { closeSettings() }
+                    }
+                }
                 AnyView(settingsSearchField)
                 AnyView(coreSettingsGroup)
                 AnyView(playbackSettingsGroup)
@@ -1507,7 +1436,7 @@ struct SettingsView: View {
             }
             .padding(.horizontal, 16)
             .padding(.top, 14)
-            .padding(.bottom, 40)
+            .padding(.bottom, 190)
             .beansAdaptiveContentWidth()
         }
         .beansScrollIndicatorsHidden()
@@ -1554,7 +1483,7 @@ struct SettingsView: View {
         }
     }
 
-    private var showAppearanceSettings: Bool { settingsMatches("主题 外观 背景 壁纸 字体 底栏 颜色") }
+    private var showAppearanceSettings: Bool { settingsMatches("主题 外观 界面 背景 壁纸 字体 底栏 颜色 高刷新率 刷新率 120Hz 120") }
     private var showPlatformSettings: Bool { settingsMatches("平台 显示 网易云 QQ 酷狗") }
     private var showAudioSettings: Bool { settingsMatches("音源 音质 网络 Wi-Fi 蜂窝 导入") }
     private var showPlaybackSettings: Bool { settingsMatches("播放 触感 锁屏 灵动岛 收藏") }
@@ -1933,6 +1862,28 @@ struct SettingsView: View {
             }
             .buttonStyle(GlassPressButtonStyle(scale: 0.98))
 
+            Toggle(isOn: $enableHighRefresh) {
+                HStack(spacing: 12) {
+                    Image(systemName: "speedometer")
+                        .font(.system(size: 14))
+                        .foregroundStyle(Color.beansAmber)
+                        .frame(width: 28)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("高刷新率（120Hz）")
+                            .font(BeansFont.appFont(15))
+                            .foregroundStyle(Color.beansLabel)
+                        Text("整个软件请求设备最高刷新率，最高 120Hz")
+                            .font(BeansFont.appFont(12))
+                            .foregroundStyle(Color.beansComment)
+                    }
+                }
+            }
+            .toggleStyle(.switch)
+            .tint(Color.beansAmber)
+            .onChange(of: enableHighRefresh) { enabled in
+                HighRefreshKeeper.shared.configure(enabled: enabled)
+            }
+
             if appearanceExpanded {
             VStack(alignment: .leading, spacing: 14) {
                 Picker("主题模式", selection: $themeModeRaw) {
@@ -2054,25 +2005,6 @@ struct SettingsView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 12) {
-                        Image(systemName: "square.grid.2x2")
-                            .font(.system(size: 14))
-                            .foregroundStyle(Color.beansAmber)
-                            .frame(width: 28)
-                        Text("底栏图标样式")
-                            .font(BeansFont.appFont(15))
-                            .foregroundStyle(Color.beansLabel)
-                    }
-                    Picker("底栏图标样式", selection: $tabIconStyleRaw) {
-                        ForEach(BeansTabIconStyle.allCases) { style in
-                            Text(style.title).tag(style.rawValue)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    .tint(Color.beansAmber)
-                }
 
                 Toggle(isOn: $showSongVIPBadge) {
                     HStack(spacing: 12) {
@@ -2740,27 +2672,6 @@ struct SettingsView: View {
                 .tint(Color.beansAmber)
                 .onChange(of: nowPlayingEnabled) { value in
                     player.setNowPlayingEnabled(value)
-                }
-
-                Divider().overlay(Color.beansComment.opacity(0.15))
-
-                HStack(spacing: 12) {
-                    Image(systemName: "speedometer")
-                        .font(.system(size: 14))
-                        .foregroundStyle(Color.beansAmber)
-                        .frame(width: 28)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("强制高刷新率（默认跟随系统）")
-                            .font(BeansFont.appFont(15))
-                            .foregroundStyle(Color.beansLabel)
-                    }
-                    Spacer()
-                    Toggle("", isOn: $enableHighRefresh)
-                        .labelsHidden()
-                        .tint(Color.beansAmber)
-                        .onChange(of: enableHighRefresh) { enabled in
-                            HighRefreshKeeper.shared.configure(enabled: enabled)
-                        }
                 }
 
                 Divider().overlay(Color.beansComment.opacity(0.15))

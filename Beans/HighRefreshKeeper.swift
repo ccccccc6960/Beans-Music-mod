@@ -5,7 +5,7 @@ import UIKit
 /// 全局高刷新率保持器，配合 Info.plist 请求设备支持的最高刷新率。
 final class HighRefreshKeeper {
     static let shared = HighRefreshKeeper()
-    static let defaultsKey = "beans.enableHighRefresh"
+    static let defaultsKey = "beans.enableHighRefresh120"
 
     private var displayLink: CADisplayLink?
     private var wasRunningBeforeTemporaryPause = false
@@ -13,7 +13,7 @@ final class HighRefreshKeeper {
     private init() {}
 
     static func registerDefaults() {
-        UserDefaults.standard.register(defaults: [defaultsKey: false])
+        UserDefaults.standard.register(defaults: [defaultsKey: true])
     }
 
     func configureFromDefaults() {
@@ -37,9 +37,7 @@ final class HighRefreshKeeper {
 
     /// 设置页展开大量控件时暂停刷新率请求，避免额外占用主线程。
     func suspendTemporarily() {
-        guard displayLink != nil else { return }
-        wasRunningBeforeTemporaryPause = true
-        stop()
+        // 全软件 120Hz：设置页/播放器不再暂停高刷新率请求。
     }
 
     func resumeAfterTemporaryPause() {
@@ -55,7 +53,7 @@ final class HighRefreshKeeper {
         if #available(iOS 15.0, *) {
             let maximum = Float(min(120, max(60, UIScreen.main.maximumFramesPerSecond)))
             link.preferredFrameRateRange = CAFrameRateRange(
-                minimum: 60,
+                minimum: 80,
                 maximum: maximum,
                 preferred: maximum
             )
@@ -64,7 +62,7 @@ final class HighRefreshKeeper {
         }
         // Keep the no-op link out of tracking mode so it cannot add work to
         // scrolling and drag gestures while retaining the preferred refresh rate.
-        link.add(to: .main, forMode: .default)
+        link.add(to: .main, forMode: .common)
         displayLink = link
     }
 
@@ -86,10 +84,7 @@ struct HighRefreshConfigurator: UIViewRepresentable {
     }
 
     func updateUIView(_ uiView: UIView, context: Context) {
-        if settingsPerformanceMode || PlaybackRenderGate.shared.isSuppressed {
-            HighRefreshKeeper.shared.suspendTemporarily()
-        } else {
-            HighRefreshKeeper.shared.attach(to: uiView)
-        }
+        _ = settingsPerformanceMode
+        HighRefreshKeeper.shared.attach(to: uiView)
     }
 }

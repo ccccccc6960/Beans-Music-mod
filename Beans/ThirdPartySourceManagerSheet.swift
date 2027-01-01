@@ -278,6 +278,16 @@ struct ThirdPartySourceManagerSheet: View {
     }
 
     private func importCurrentInput() async {
+        // 粘贴框里直接粘贴音源链接（含无 .js 后缀、带 key 参数）也按在线导入处理。
+        if let url = ThirdPartySourceImportParser.normalizedRemoteURL(from: importText) {
+            do {
+                let sources = try await ThirdPartySourceImportParser.fetch(url: url)
+                try await finishImport(sources)
+            } catch {
+                await showImportError(message: error.localizedDescription)
+            }
+            return
+        }
         do {
             let sources = try ThirdPartySourceImportParser.parse(
                 text: importText,
@@ -290,8 +300,7 @@ struct ThirdPartySourceManagerSheet: View {
     }
 
     private func importRemoteURL() async {
-        let trimmed = importURL.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let url = URL(string: trimmed) else {
+        guard let url = ThirdPartySourceImportParser.normalizedRemoteURL(from: importURL) else {
             await showImportError(message: ThirdPartySourceImportError.invalidURL.localizedDescription)
             return
         }

@@ -55,20 +55,49 @@ enum ThirdPartySourceImportParser {
         return try parse(text: text, fallbackName: fallbackName)
     }
 
+    /// 规范化用户粘贴的音源链接：去引号/尖括号，缺协议时补 https。
+    /// 支持无 .js 后缀、带 ?key= 参数的洛雪音源链接（如 /script/lxmusic?key=...）。
+    static func normalizedRemoteURL(from raw: String) -> URL? {
+        var text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        text = text.trimmingCharacters(in: CharacterSet(charactersIn: "\"'<>`"))
+        guard !text.isEmpty, !text.contains(" "), !text.contains("\n") else { return nil }
+        if !text.lowercased().hasPrefix("http://"), !text.lowercased().hasPrefix("https://") {
+            guard text.contains(".") else { return nil }
+            text = "https://" + text
+        }
+        guard let url = URL(string: text), let host = url.host, !host.isEmpty else { return nil }
+        return url
+    }
+
     static func fetch(url: URL) async throws -> [ThirdPartySource] {
         guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else {
             throw ThirdPartySourceImportError.invalidURL
         }
-        let (data, response) = try await URLSession.shared.data(from: url)
+        // 显式 GET + 浏览器 UA：部分音源站对 HEAD/默认 UA 返回 405 或拦截，
+        // 且链接常无 .js 后缀、带 key 参数，不能按扩展名判断类型。
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30)
+        request.httpMethod = "GET"
+        request.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1", forHTTPHeaderField: "User-Agent")
+        request.setValue("application/javascript, text/javascript, application/json, text/plain, */*", forHTTPHeaderField: "Accept")
+        let data: Data
+        let response: URLResponse
+        do {
+            (data, response) = try await URLSession.shared.data(for: request)
+        } catch {
+            throw ThirdPartySourceImportError.network(error.localizedDescription)
+        }
         if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
             throw ThirdPartySourceImportError.network("HTTP \(http.statusCode)")
         }
-        let text = String(data: data, encoding: .utf8)
+        guard !data.isEmpty else { throw ThirdPartySourceImportError.empty }
+        var text = String(data: data, encoding: .utf8)
             ?? String(data: data, encoding: .utf16)
             ?? String(data: data, encoding: .unicode)
-        guard let text else { throw ThirdPartySourceImportError.unsupported }
-        let fallbackName = url.deletingPathExtension().lastPathComponent
-        return try parse(text: text, fallbackName: fallbackName)
+        guard var unwrapped = text else { throw ThirdPartySourceImportError.unsupported }
+        if unwrapped.hasPrefix("\u{FEFF}") { unwrapped.removeFirst() }
+        text = unwrapped
+        let fallbackName = url.lastPathComponent.isEmpty ? url.host : url.lastPathComponent
+        return try parse(text: unwrapped, fallbackName: fallbackName)
             .map { source in
                 var imported = source
                 imported.sourceURL = url.absoluteString
@@ -291,7 +320,10 @@ enum ThirdPartySourceImportParser {
             "EVENT_NAMES['request']",
             "EVENT_NAMES[\"request\"]",
             "on(EVENT_NAMES",
-            "lx.request"
+            "lx.request",
+            "MUSIC_QUALITY",
+            "SCRIPT_MD5",
+            "@name"
         ]
         return markers.contains { text.contains($0) }
     }

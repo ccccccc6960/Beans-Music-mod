@@ -15,48 +15,23 @@ enum RootTab: String, CaseIterable, Identifiable {
         case .discover: return "主页"
         case .playlists: return "精选"
         case .library: return "歌单"
-        case .profile: return "我的"
+        case .profile: return "设置"
         case .search: return "搜索"
         }
     }
 
+    /// 底栏一体：全部使用同一套填充式 SF Symbols，歌单图标与其它项同风格同尺寸。
     func icon(for style: BeansTabIconStyle) -> String {
-        if style == .appleMusic {
-            switch self {
-            case .discover: return "house.fill"
-            case .playlists: return "dot.radiowaves.left.and.right"
-            case .library: return "music.note.list"
-            case .profile: return "person.crop.circle"
-                case .search: return "magnifyingglass"
-            }
-        }
-        if style == .rounded {
-            switch self {
-            case .discover: return "house.circle"
-            case .playlists: return "rectangle.grid.2x2"
-            case .library: return "music.note.list"
-            case .profile: return "person.circle"
-            case .search: return "magnifyingglass.circle"
-            }
-        }
         switch self {
-        case .discover: return "house"
-        case .playlists: return "square.grid.2x2"
-        case .library: return "music.note.list"
-        case .profile: return "person.crop.circle"
-        case .search: return "magnifyingglass"
+        case .discover: return "house.fill"
+        case .playlists: return "square.grid.2x2.fill"
+        case .library: return "music.note.house.fill"
+        case .profile: return "gearshape.fill"
+        case .search: return "magnifyingglass.circle.fill"
         }
     }
 
-    func assetName(for style: BeansTabIconStyle) -> String? {
-        guard style == .appleMusic else { return nil }
-        switch self {
-        case .discover: return "BottomHome"
-        case .playlists: return "BottomBroadcast"
-        case .library: return "BottomLibrary"
-        case .profile, .search: return nil
-        }
-    }
+    func assetName(for style: BeansTabIconStyle) -> String? { nil }
 
     static let bottomTabs: [RootTab] = [.discover, .playlists, .library, .profile, .search]
 }
@@ -144,7 +119,7 @@ struct RootView: View {
     @AppStorage("beans.queueOverlayPresented") private var queueOverlayPresented = false
     @AppStorage("beans.homeSource") private var homeSourceRaw = SearchProvider.netease.rawValue
     /// 强制高刷新率：用于修复部分页面被系统稳定在 60Hz 的问题。
-    @AppStorage("beans.enableHighRefresh") private var enableHighRefresh = false
+    @AppStorage("beans.enableHighRefresh120") private var enableHighRefresh = true
     @AppStorage("beans.legacyTabCornerRadius") private var legacyTabCornerRadius = 32.0
     @AppStorage("beans.legacyTabWidth") private var legacyTabWidth = 356.0
     @AppStorage("beans.legacyTabOffsetX") private var legacyTabOffsetX = 0.0
@@ -399,7 +374,7 @@ struct RootView: View {
                     labelsVisible: tabLabelsVisible,
                     accentIsNativeClean: isNativeClean,
                     onHomeLongPress: { showHomePlatformMenu = true },
-                    iconSize: 25,
+                    iconSize: 22,
                     isRoundedStyle: tabIconStyle == .rounded
                 ) { tab in
                     guard selection != tab else { return }
@@ -567,7 +542,7 @@ struct RootView: View {
                     .frame(width: 25, height: 25)
             } else {
                 Image(systemName: tab.icon(for: tabIconStyle))
-                    .font(.system(size: 25, weight: .semibold))
+                    .font(.system(size: 22, weight: .semibold))
             }
         }
     }
@@ -799,7 +774,7 @@ struct RootView: View {
             sidebarLocalPlaylist = playlist
         } label: {
             HStack(spacing: 12) {
-                Image(systemName: "music.note.list")
+                Image(systemName: "music.note.house.fill")
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(Color.beansAmber)
                     .frame(width: 26, height: 26)
@@ -913,7 +888,7 @@ struct RootView: View {
                         .frame(width: 25, height: 25)
                 } else {
                     Image(systemName: tab.icon(for: tabIconStyle))
-                        .font(.system(size: 25, weight: .semibold))
+                        .font(.system(size: 22, weight: .semibold))
                         .frame(width: 25, height: 25)
                 }
 

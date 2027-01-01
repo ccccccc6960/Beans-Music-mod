@@ -156,9 +156,6 @@ struct DiscoverView: View {
                     ScrollViewReader { proxy in
                     VStack(alignment: .leading, spacing: isNativeClean ? 34 : 26) {
                         header
-                        if !hidePlatformPicker && !isNativeClean {
-                            providerPicker
-                        }
                         if let errorMessage {
                             ErrorStateView(message: errorMessage) {
                                 Task { await load(force: true) }
@@ -326,88 +323,10 @@ struct DiscoverView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .center) {
-                VStack(alignment: .leading, spacing: 6) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        ForEach(Array(greetingLines.enumerated()), id: \.offset) { index, line in
-                            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            Group {
-                                if homeGreetingText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                                    Text(LocalizedStringKey(line))
-                                } else {
-                                    Text(verbatim: line)
-                                }
-                            }
-                            .font(BeansFont.greetingFont(isNativeClean ? max(42, greetingLineSize(index)) : greetingLineSize(index), .bold))
-                            .foregroundStyle(greetingLineStyle(index))
-                                    .overlay(alignment: .bottomLeading) {
-                                        if homeGreetingUnderline {
-                                            Rectangle()
-                                                .fill(greetingLineColor(index))
-                                                .frame(height: 1.5)
-                                                .offset(y: 2)
-                                        }
-                                    }
-                                    .shadow(
-                                        color: homeGreetingGlowEnabled
-                                            ? greetingLineColor(index).opacity(min(1, 0.75 * homeGreetingGlowIntensity))
-                                            : .clear,
-                                        radius: homeGreetingGlowEnabled
-                                            ? 8 + 28 * homeGreetingGlowIntensity
-                                            : 0
-                                    )
-                                    .shadow(
-                                        color: homeGreetingGlowEnabled
-                                            ? greetingLineColor(index).opacity(min(1, 0.95 * homeGreetingGlowIntensity))
-                                            : .clear,
-                                        radius: homeGreetingGlowEnabled
-                                            ? 2 + 10 * homeGreetingGlowIntensity
-                                            : 0
-                                    )
-                                    .fixedSize(horizontal: false, vertical: true)
-                                    .offset(y: greetingLineOffsetY(index))
-                                if index == 0 && !isNativeClean && !homePlatformHintDismissed {
-                                    Button {
-                                        homePlatformHintDismissed = true
-                                        UserDefaults.standard.set(true, forKey: "beans.homePlatformHintDismissed")
-                                    } label: {
-                                        Text("长按这里可切换平台")
-                                            .font(BeansFont.appFont(11, .medium))
-                                            .foregroundStyle(Color.beansComment)
-                                            .fixedSize()
-                                    }
-                                    .buttonStyle(.plain)
-                                    .accessibilityLabel("关闭平台切换提示")
-                                }
-                            }
-                        }
-                    }
-                    .contentShape(Rectangle())
-                    .simultaneousGesture(
-                        LongPressGesture(minimumDuration: 0.55)
-                            .onEnded { _ in
-                                BeansHaptics.select()
-                                showHomePlatformMenu = true
-                            }
-                    )
-                    if !homeHideUsername {
-                        Group {
-                            if let nickname = auth.user?.nickname, !nickname.isEmpty {
-                                Text(nickname)
-                            } else {
-                                Text(LocalizedStringKey("发现好音乐"))
-                            }
-                        }
-                        .font(BeansFont.appFont(13))
-                        .foregroundStyle(Color.beansComment)
-                        .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
+                circularPlatformSwitcher
                 Spacer()
                 HStack(spacing: 10) {
                     homeProfileButton
-                    if isNativeClean && !hidePlatformPicker {
-                        nativeHomeProviderMenu
-                    }
                     if !homeHeaderHideSort {
                         GlassIconButton(systemName: "arrow.up.arrow.down") {
                             BeansHaptics.tap()
@@ -425,6 +344,62 @@ struct DiscoverView: View {
         }
         .padding(.top, isNativeClean ? 4 : 8)
         .frame(minHeight: homeGreetingHeight > 0 ? homeGreetingHeight : nil, alignment: .top)
+    }
+
+    /// 主页左上角圆形平台图标：网易云 / QQ音乐 / 酷狗音乐，点击切换主页数据源。
+    private var circularPlatformSwitcher: some View {
+        HStack(spacing: 12) {
+            ForEach(SearchProvider.allCases) { provider in
+                let selected = source == provider
+                Button {
+                    BeansHaptics.select()
+                    platformPrefs.set(provider, enabled: true)
+                    if source != provider { homeSourceRaw = provider.rawValue }
+                } label: {
+                    ZStack {
+                        Circle()
+                            .fill(selected ? AnyShapeStyle(provider.tint) : AnyShapeStyle(Color.primary.opacity(0.08)))
+                        if let imageName = provider.brandImageName {
+                            Image(imageName)
+                                .resizable()
+                                .scaledToFit()
+                                .frame(width: 24, height: 24)
+                                .clipShape(Circle())
+                        } else {
+                            Image(systemName: provider.icon)
+                                .font(.system(size: 18, weight: .semibold))
+                                .foregroundStyle(selected ? Color.white : Color.beansComment)
+                        }
+                    }
+                    .frame(width: 46, height: 46)
+                    .overlay {
+                        Circle().strokeBorder(
+                            selected ? Color.beansAmber : Color.primary.opacity(0.10),
+                            lineWidth: selected ? 2.5 : 1
+                        )
+                    }
+                    .scaleEffect(selected ? 1.06 : 0.94)
+                    .opacity(selected ? 1 : 0.72)
+                    .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(LocalizedStringKey(provider.rawValue))
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(LocalizedStringKey(source.rawValue))
+                    .font(BeansFont.appFont(16, .bold))
+                    .foregroundStyle(Color.beansLabel)
+                    .lineLimit(1)
+                if !homeHideUsername, let nickname = auth.user?.nickname, !nickname.isEmpty {
+                    Text(nickname)
+                        .font(BeansFont.appFont(12))
+                        .foregroundStyle(Color.beansComment)
+                        .lineLimit(1)
+                }
+            }
+        }
+        .animation(.spring(response: 0.32, dampingFraction: 0.82), value: source)
     }
 
     /// 主页右上角的“我的”入口，复用我的页面头像并保持液态玻璃边框。
