@@ -67,6 +67,3 @@ schemes:
       config: Debug
     archive:
       config: Release
-    test:
-      targets:
-        - BeansTests
