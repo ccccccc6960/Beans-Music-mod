@@ -30,13 +30,14 @@ enum LibraryProvider: String, CaseIterable, Identifiable {
         }
     }
 
-    var brandImageName: String? {
-        switch self {
-        case .netease: return "BrandNetease"
-        case .qq: return "BrandQQ"
-        case .kugou: return "BrandKugou"
-        }
-    }
+    /// 与主页左上角共用同一套品牌图参数，避免歌单页图标样式不一致。
+    var brandImageName: String? { searchProvider.brandImageName }
+
+    /// 与主页左上角共用同一放大倍数（品牌图不填满，周围保留白圈）。
+    var brandIconScale: CGFloat { searchProvider.brandIconScale }
+
+    /// 与主页左上角共用同一品牌底色。
+    var brandGlowColor: Color { searchProvider.brandGlowColor }
 }
 
 private extension LibraryProvider {
@@ -60,7 +61,6 @@ struct LibraryView: View {
     @ObservedObject private var platformPrefs = PlatformPreferenceStore.shared
 
     @State private var showHistory = false
-    @State private var showLibraryPlatformMenu = false
     @State private var showProfile = false
     @State private var showSectionSort = false
     @State private var showSyncedPlaylistSort = false
@@ -256,18 +256,6 @@ struct LibraryView: View {
                 .environmentObject(player)
                 .modifier(BeansProfileSheetBackground())
         }
-        .confirmationDialog("音乐库平台", isPresented: $showLibraryPlatformMenu, titleVisibility: .visible) {
-            ForEach(libraryProviders) { candidate in
-                Button {
-                    BeansHaptics.tap()
-                    guard source != candidate else { return }
-                    platformPrefs.set(candidate.searchProvider, enabled: true)
-                    source = candidate
-                } label: {
-                    Label(LocalizedStringKey(candidate.rawValue), systemImage: candidate == source ? "checkmark" : candidate.icon)
-                }
-            }
-        }
         .beansNavigationDestination(for: LibraryRoute.self) { route in
             libraryDestination(route)
         }
@@ -319,29 +307,25 @@ struct LibraryView: View {
         .padding(.top, isNativeClean ? 4 : 8)
     }
 
-    /// 左上角单个圆形当前平台图标，点击弹出菜单切换网易云 / QQ音乐 / 酷狗音乐。
+    /// 左上角单个圆形当前平台图标，与主页左上角完全一致：点它展开 Menu 切换网易云 / QQ音乐 / 酷狗音乐。
     private var circularPlatformSwitcher: some View {
-        Button {
-            BeansHaptics.select()
-            showLibraryPlatformMenu = true
-        } label: {
-            ZStack {
-                Circle().fill(Color.white)
-                if let imageName = source.brandImageName {
-                    Image(imageName).resizable().scaledToFit()
-                        .frame(width: 44, height: 44).clipShape(Circle())
-                } else {
-                    Image(systemName: source.icon)
-                        .font(.system(size: 22, weight: .semibold))
-                        .foregroundStyle(source.tint)
+        Menu {
+            ForEach(LibraryProvider.allCases) { provider in
+                Button {
+                    BeansHaptics.select()
+                    platformPrefs.set(provider.searchProvider, enabled: true)
+                    if source != provider { source = provider }
+                } label: {
+                    Label(LocalizedStringKey(provider.rawValue), systemImage: provider == source ? "checkmark" : provider.icon)
                 }
             }
-            .frame(width: 52, height: 52)
-            .overlay { Circle().strokeBorder(Color.primary.opacity(0.10), lineWidth: 1) }
-            .shadow(color: .black.opacity(0.08), radius: 6, y: 2)
-            .contentShape(Circle())
+        } label: {
+            BeansPlatformBrandIcon(imageName: source.brandImageName,
+                                   fallbackSystemName: source.icon,
+                                   glowColor: source.brandGlowColor,
+                                   size: 52,
+                                   imageScale: source.brandIconScale)
         }
-        .buttonStyle(.plain)
         .accessibilityLabel(LocalizedStringKey(source.rawValue))
     }
 

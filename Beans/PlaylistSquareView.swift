@@ -118,6 +118,7 @@ struct PlaylistSquareView: View {
                         .padding(.top, 2)
                     }
                     .beansScrollIndicatorsHidden()
+                    .beansTabBarScrollDirection(source: "playlists")
                 }
             }
             .task(id: "\(source.rawValue)-\(selectedCategory)") {

@@ -33,7 +33,7 @@ enum RootTab: String, CaseIterable, Identifiable {
 
     func assetName(for style: BeansTabIconStyle) -> String? { nil }
 
-    static let bottomTabs: [RootTab] = [.discover, .library, .profile, .search]
+    static let bottomTabs: [RootTab] = [.discover, .playlists, .library, .profile, .search]
 }
 private struct SidebarPlaylistGroup: Identifiable {
     let id: String
@@ -67,7 +67,7 @@ struct BeansTabVisibility: Equatable {
         case .discover: discover = isVisible
         case .playlists: playlists = isVisible
         case .library: library = isVisible
-        case .profile: profile = isVisible
+        case .profile: profile = true // 我的常驻底栏，不可隐藏
         case .search: search = isVisible
         }
     }
@@ -77,7 +77,7 @@ struct BeansTabVisibility: Equatable {
         case .discover: discover
         case .playlists: playlists
         case .library: library
-        case .profile: profile
+        case .profile: true // 我的常驻底栏
         case .search: search
         }
     }
@@ -86,7 +86,7 @@ struct BeansTabVisibility: Equatable {
         defaults.set(discover, forKey: "beans.tab.discover.visible")
         defaults.set(playlists, forKey: "beans.tab.playlists.visible")
         defaults.set(library, forKey: "beans.tab.library.visible")
-        defaults.set(profile, forKey: "beans.tab.profile.visible")
+        defaults.set(true, forKey: "beans.tab.profile.visible")
         defaults.set(search, forKey: "beans.tab.search.visible")
         NotificationCenter.default.post(name: Self.didChangeNotification, object: nil)
     }
@@ -219,10 +219,17 @@ struct RootView: View {
                     iPadSidebarRoot
                         .transition(.opacity.combined(with: .scale(scale: 0.985)))
                 } else if #available(iOS 26.0, *) {
-                    nativeTabs(isPadLandscape: false)
+                    ZStack(alignment: .bottom) {
+                        nativeTabs(isPadLandscape: false)
+                        // iPhone 用自绘底栏：展开时四项一体胶囊，收起时左圆+播放条+右圆搜索。
+                        // 系统底栏做不到这两态同时成立（search role 展开时必分离），故隐藏系统栏。
+                        if !usesPadSidebar {
+                            customBottomBar
+                        }
+                    }
                         .modifier(
                             MiniPlayerAccessoryModifier(
-                                isActive: player.currentSong != nil && !queueOverlayPresented,
+                                isActive: usesPadSidebar && player.currentSong != nil && !queueOverlayPresented,
                                 showPlayer: $showPlayer,
                                 clock: player.clock,
                                 colorScheme: colorScheme,
@@ -353,19 +360,28 @@ struct RootView: View {
     }
 
     private var legacyFloatingTabBar: some View {
+        customBottomBar
+            .offset(x: CGFloat(legacyTabOffsetX), y: CGFloat(legacyTabOffsetY))
+    }
+
+    /// 自绘底栏两态：
+    /// - 展开：播放条在上，主页/歌单/我的/搜索四项在同一玻璃胶囊里（一体，搜索不分离）。
+    /// - 收起（上滑）：左圆=当前页图标，中间=播放条，右圆=搜索；下滑或回顶恢复展开。
+    /// 状态由 BeansTabBarMinimizeController 按各页滚动方向驱动。
+    private var customBottomBar: some View {
         VStack(spacing: 8) {
-            if player.currentSong != nil && !queueOverlayPresented {
-                MiniPlayerView(
-                    showPlayer: $showPlayer,
-                    presentation: .dock,
-                    transitionNamespace: nowPlayingTransition
-                )
+            if tabBarMinimize.isExpanded {
+                if player.currentSong != nil && !queueOverlayPresented {
+                    MiniPlayerView(
+                        showPlayer: $showPlayer,
+                        presentation: .dock,
+                        transitionNamespace: nowPlayingTransition
+                    )
                     .environmentObject(player.clock)
                     .padding(.horizontal, 12)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
+                }
 
-            Group {
                 GlassTabBar(
                     items: visibleTabs.map {
                         GlassTabBar.Item(
@@ -381,19 +397,102 @@ struct RootView: View {
                     onHomeLongPress: { showHomePlatformMenu = true },
                     iconSize: 22,
                     isRoundedStyle: tabIconStyle == .rounded
-                ) { tab in
-                    guard selection != tab else { return }
+                ) { _ in
                     BeansHaptics.select()
-                    withAnimation(.spring(response: 0.28, dampingFraction: 0.78)) {
-                        selection = tab
+                }
+                .frame(width: legacyTabCustomWidth)
+                .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .bottom)))
+            } else {
+                HStack(spacing: 10) {
+                    collapsedCircleButton(
+                        icon: selection.icon(for: tabIconStyle),
+                        tint: Color.red,
+                        label: LocalizedStringKey(selection.title)
+                    ) {
+                        withAnimation(.spring(response: 0.38, dampingFraction: 0.82)) {
+                            tabBarMinimize.expand()
+                        }
+                    }
+
+                    if player.currentSong != nil && !queueOverlayPresented {
+                        MiniPlayerView(
+                            showPlayer: $showPlayer,
+                            presentation: .dock,
+                            transitionNamespace: nowPlayingTransition
+                        )
+                        .environmentObject(player.clock)
+                    } else {
+                        Button {
+                            withAnimation(.spring(response: 0.38, dampingFraction: 0.82)) {
+                                tabBarMinimize.expand()
+                            }
+                        } label: {
+                            Text(LocalizedStringKey(selection.title))
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(Color.primary)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 52)
+                                .background { Capsule().fill(.regularMaterial) }
+                                .overlay {
+                                    Capsule().strokeBorder(
+                                        Color.primary.opacity(0.08), lineWidth: 0.5
+                                    )
+                                }
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    collapsedCircleButton(
+                        icon: "magnifyingglass",
+                        tint: selection == .search ? Color.red : Color.primary,
+                        label: "搜索"
+                    ) {
+                        BeansHaptics.select()
+                        withAnimation(.spring(response: 0.38, dampingFraction: 0.82)) {
+                            selection = .search
+                            tabBarMinimize.expand()
+                        }
                     }
                 }
-                .frame(maxWidth: .infinity)
+                .padding(.horizontal, 12)
+                .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .bottom)))
             }
-            .frame(width: legacyTabCustomWidth)
         }
         .padding(.bottom, 6)
-        .offset(x: CGFloat(legacyTabOffsetX), y: CGFloat(legacyTabOffsetY))
+        .ignoresSafeArea(.keyboard, edges: .bottom)
+        .animation(
+            .spring(response: 0.42, dampingFraction: 0.84),
+            value: tabBarMinimize.isExpanded
+        )
+        .animation(.spring(response: 0.4, dampingFraction: 0.86), value: player.currentSong?.id)
+    }
+
+    private func collapsedCircleButton(
+        icon: String,
+        tint: Color,
+        label: LocalizedStringKey,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.system(size: 22, weight: .semibold))
+                .foregroundStyle(tint)
+                .frame(width: 56, height: 56)
+                .background {
+                    if #available(iOS 26.0, *) {
+                        BeansGlass(shape: Circle(), forceLiquid: true)
+                    } else {
+                        Circle().fill(.regularMaterial)
+                    }
+                }
+                .overlay {
+                    Circle().strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
+                }
+                .shadow(color: .black.opacity(0.10), radius: 10, y: 4)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
     }
 
     @ViewBuilder
@@ -450,31 +549,42 @@ struct RootView: View {
         TabView(selection: $selection) {
             Tab(value: .discover) {
                 DiscoverView()
+                    .toolbar(usesPadSidebar ? .visible : .hidden, for: .tabBar)
             } label: {
                 nativeTabLabel(.discover)
             }
 
 
+            Tab(value: .playlists) {
+                PlaylistSquareView()
+                    .toolbar(usesPadSidebar ? .visible : .hidden, for: .tabBar)
+            } label: {
+                nativeTabLabel(.playlists)
+            }
+
             Tab(value: .library) {
                 LibraryView()
+                    .toolbar(usesPadSidebar ? .visible : .hidden, for: .tabBar)
             } label: {
                 nativeTabLabel(.library)
             }
 
             Tab(value: .profile) {
                 ProfileView()
+                    .toolbar(usesPadSidebar ? .visible : .hidden, for: .tabBar)
             } label: {
                 nativeTabLabel(.profile)
             }
 
-            Tab(value: .search, role: .search) {
+            Tab(value: .search) {
                 SearchView()
+                    .toolbar(usesPadSidebar ? .visible : .hidden, for: .tabBar)
             } label: {
                 nativeTabLabel(.search)
             }
         }
         .tint(Color.red)
-        .tabBarMinimizeBehavior(isPadLandscape || tabBarMinimize.isExpanded ? .never : .onScrollDown)
+        .tabBarMinimizeBehavior(.never)
     }
 
     @available(iOS 26.0, *)
@@ -483,38 +593,50 @@ struct RootView: View {
             if tabVisibility.discover {
                 Tab(value: .discover) {
                     DiscoverView()
+                        .toolbar(usesPadSidebar ? .visible : .hidden, for: .tabBar)
                 } label: {
                     nativeTabLabel(.discover)
                 }
             }
 
 
+            if tabVisibility.playlists {
+                Tab(value: .playlists) {
+                    PlaylistSquareView()
+                        .toolbar(usesPadSidebar ? .visible : .hidden, for: .tabBar)
+                } label: {
+                    nativeTabLabel(.playlists)
+                }
+            }
+
             if tabVisibility.library {
                 Tab(value: .library) {
                     LibraryView()
+                        .toolbar(usesPadSidebar ? .visible : .hidden, for: .tabBar)
                 } label: {
                     nativeTabLabel(.library)
                 }
             }
 
-            if tabVisibility.profile {
-                Tab(value: .profile) {
-                    ProfileView()
-                } label: {
-                    nativeTabLabel(.profile)
-                }
+            // 我的常驻底栏，不受底部栏显示开关影响
+            Tab(value: .profile) {
+                ProfileView()
+                    .toolbar(usesPadSidebar ? .visible : .hidden, for: .tabBar)
+            } label: {
+                nativeTabLabel(.profile)
             }
 
             if tabVisibility.search {
-                Tab(value: .search, role: .search) {
+                Tab(value: .search) {
                     SearchView()
+                        .toolbar(usesPadSidebar ? .visible : .hidden, for: .tabBar)
                 } label: {
                     nativeTabLabel(.search)
                 }
             }
         }
         .tint(Color.red)
-        .tabBarMinimizeBehavior(isPadLandscape || tabBarMinimize.isExpanded ? .never : .onScrollDown)
+        .tabBarMinimizeBehavior(.never)
     }
 
     private func nativeTabTitle(_ tab: RootTab) -> LocalizedStringKey {
@@ -1483,7 +1605,9 @@ struct TabBarAppearanceConfigurator: UIViewControllerRepresentable {
         guard let tabBar = controller.tabBarController?.tabBar else { return }
         installHomeLongPress(on: tabBar, coordinator: coordinator)
         if #available(iOS 26, *) {
-            tabBar.isHidden = false
+            // iPhone 使用 RootView 自绘一体/收起底栏，系统栏必须隐藏；
+            // iPad 保留系统栏（含横屏侧边栏）。
+            tabBar.isHidden = UIDevice.current.userInterfaceIdiom != .pad
             return
         } else if hidesSystemTabBarOnLegacy {
             tabBar.isHidden = true

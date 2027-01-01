@@ -2722,6 +2722,9 @@ struct SettingsView: View {
             }
             .toggleStyle(.switch)
             .tint(Color.beansAmber)
+            .padding(.horizontal, 4)
+            .padding(.top, 2)
+            .padding(.bottom, 18)
             .onChange(of: enableHighRefresh) { enabled in
                 HighRefreshKeeper.shared.configure(enabled: enabled)
             }
@@ -3718,8 +3721,6 @@ private struct TabVisibilitySettingsSheet: View {
                     tabToggle("精选", systemName: "dot.radiowaves.left.and.right", tab: .playlists)
                     Divider().overlay(Color.beansComment.opacity(0.15))
                     tabToggle("歌单", systemName: "music.note.list", tab: .library)
-                    Divider().overlay(Color.beansComment.opacity(0.15))
-                    tabToggle("我的", systemName: "person.crop.circle", tab: .profile)
                     Divider().overlay(Color.beansComment.opacity(0.15))
                     tabToggle("搜索", systemName: "magnifyingglass", tab: .search)
                 }

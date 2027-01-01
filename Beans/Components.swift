@@ -32,6 +32,51 @@ struct FavoriteHeartView: View {
         }
     }
 }
+/// 平台品牌圆形图标：照参考图，品牌图不填充满，外圈留一圈白。
+/// 外层白色圆盘 + 内层品牌圆（约为外径的 82%），细灰描边、轻投影。
+struct BeansPlatformBrandIcon: View {
+    let imageName: String?
+    let fallbackSystemName: String
+    let glowColor: Color
+    var size: CGFloat = 52
+    var imageScale: CGFloat = 1.02
+
+    /// 内层品牌圆直径，外圈白环每边约占外径的 9%。
+    private var innerSize: CGFloat { size * 0.82 }
+
+    var body: some View {
+        ZStack {
+            // 外层白圈
+            Circle().fill(Color.white)
+
+            // 内层品牌图（只占内圆，不填充满外圈）
+            ZStack {
+                Circle().fill(glowColor)
+                if let imageName {
+                    Image(imageName)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: innerSize, height: innerSize)
+                        .scaleEffect(imageScale)
+                } else {
+                    Image(systemName: fallbackSystemName)
+                        .font(.system(size: innerSize * 0.46, weight: .semibold))
+                        .foregroundStyle(Color.white)
+                }
+            }
+            .frame(width: innerSize, height: innerSize)
+            .clipShape(Circle())
+        }
+        .frame(width: size, height: size)
+        .clipShape(Circle())
+        .overlay {
+            Circle().strokeBorder(Color.black.opacity(0.10), lineWidth: 1)
+        }
+        .shadow(color: Color.black.opacity(0.10), radius: 5, y: 2)
+        .contentShape(Circle())
+    }
+}
+
 import CoreImage.CIFilterBuiltins
 
 private struct BeansSettingsPerformanceModeKey: EnvironmentKey {
@@ -676,8 +721,8 @@ struct BeansSheetModifier: ViewModifier {
     }
 }
 
-/// 底栏展开状态：true 时 RootView 用 .never 强制展开，
-/// false 时用 .onScrollDown 让系统在继续上滑时收起成小圆+播放条。
+/// 底栏展开状态：true 时 RootView 自绘一体胶囊底栏，
+/// false 时收起为左圆（当前页）+播放条+右圆（搜索）。
 @MainActor
 final class BeansTabBarMinimizeController: ObservableObject {
     static let shared = BeansTabBarMinimizeController()
@@ -707,14 +752,14 @@ final class BeansTabBarMinimizeController: ObservableObject {
         if delta > 0 {
             // 手指往上滑：内容上移。
             accumulated = max(accumulated, 0) + delta
-            if accumulated > 28, newOffset > 70 {
+            if accumulated > 24, newOffset > 60 {
                 accumulated = 0
                 if isExpanded { isExpanded = false }
             }
         } else {
             // 手指往下滑：内容下移，立即展开，不必等回顶。
             accumulated = min(accumulated, 0) + delta
-            if accumulated < -28 {
+            if accumulated < -20 {
                 accumulated = 0
                 if !isExpanded { isExpanded = true }
             }
@@ -736,8 +781,8 @@ extension View {
 
     /// 底栏收起/展开方向跟踪：手指往上滑（内容上移、offset 增大）收起，
     /// 手指往下滑（内容下移、offset 减小）或回顶展开。
-    /// 系统 .onScrollDown 只负责收起、展开时机不可靠，故由这里判断方向，
-    /// RootView 据此在 .never（强制展开）与 .onScrollDown（允许收起）间切换。
+    /// 系统底栏无法同时做到展开一体、收起右圆搜索，故由这里判断方向，
+    /// RootView 自绘底栏据此在一体展开与左圆+播放条+右圆搜索间切换。
     @ViewBuilder
     func beansTabBarScrollDirection(source: String, enabled: Bool = true) -> some View {
         if enabled, #available(iOS 18, *) {

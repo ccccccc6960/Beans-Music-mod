@@ -75,6 +75,24 @@ enum SearchProvider: String, CaseIterable, Identifiable, Hashable {
         case .kugou: return "BrandKugou"
         }
     }
+
+    /// 品牌图在圆形图标中的放大倍数（QQ 图四周白边较多，需多裁一点）
+    var brandIconScale: CGFloat {
+        switch self {
+        case .netease: return 1.04
+        case .qq: return 1.22
+        case .kugou: return 1.04
+        }
+    }
+
+    /// 品牌色（图标投影/兜底底色）：网易云红 / QQ 黄绿 / 酷狗蓝
+    var brandGlowColor: Color {
+        switch self {
+        case .netease: return Color(red: 0.92, green: 0.13, blue: 0.08)
+        case .qq: return Color(red: 0.10, green: 0.72, blue: 0.45)
+        case .kugou: return Color(red: 0.05, green: 0.48, blue: 0.95)
+        }
+    }
 }
 
 enum SearchResultType: String, CaseIterable, Identifiable, Hashable {
@@ -152,11 +170,15 @@ struct BeansUnifiedSearchField: View {
     @ViewBuilder
     var body: some View {
         fieldContent
-            .frame(minHeight: 56)
+            .frame(height: 56)
             .background {
-                BeansGlass(shape: Capsule(), forceLiquid: true)
+                Capsule().fill(Color.beansCard)
+            }
+            .overlay {
+                Capsule().strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.7)
             }
             .clipShape(Capsule())
+            .shadow(color: .black.opacity(0.05), radius: 8, y: 2)
     }
 
     /// 保留旧系统原有的圆角、尺寸与材质，避免 iOS 26 的液态搜索栏影响低系统布局。
@@ -173,7 +195,7 @@ struct BeansUnifiedSearchField: View {
     private var fieldContent: some View {
         HStack(spacing: 10) {
             Image(systemName: "magnifyingglass")
-                .font(.system(size: 15, weight: .medium))
+                .font(.system(size: 17, weight: .medium))
                 .foregroundStyle(Color.beansComment)
             SearchTextField(
                 text: $text,
@@ -185,7 +207,7 @@ struct BeansUnifiedSearchField: View {
             .frame(height: 32)
             .frame(maxWidth: .infinity)
         }
-        .padding(.horizontal, 15)
+        .padding(.horizontal, 20)
         .frame(maxWidth: .infinity)
         .contentShape(Rectangle())
         .allowsHitTesting(true)
@@ -390,7 +412,7 @@ struct SearchView: View {
                         .font(BeansFont.appFont(34, .bold))
                         .foregroundStyle(Color.beansLabel)
                         .padding(.horizontal, 20)
-                        .padding(.top, 12)
+                        .padding(.top, 54)
                     searchField
                         .padding(.horizontal, 16)
                     contentArea
@@ -414,7 +436,7 @@ struct SearchView: View {
                 VStack(spacing: 0) {
                     legacyHeaderTitle
                         .padding(.horizontal, 20)
-                        .padding(.top, 8)
+                        .padding(.top, 48)
                         .padding(.bottom, 10)
                     searchField
                         .padding(.horizontal, 16)
@@ -610,14 +632,14 @@ struct SearchView: View {
         VStack(alignment: .leading, spacing: 18) {
             VStack(spacing: 12) {
                 Image(systemName: "magnifyingglass")
-                    .font(.system(size: 56, weight: .light))
+                    .font(.system(size: 48, weight: .light))
                     .foregroundStyle(Color.beansComment.opacity(0.72))
-                    .padding(.top, 56)
+                    .padding(.top, 34)
                 Text("搜索歌曲、歌手、专辑或歌单")
-                    .font(BeansFont.appFont(19, .semibold))
+                    .font(BeansFont.appFont(20, .semibold))
                     .foregroundStyle(Color.beansLabel)
                 Text("使用搜索框开始，聚合搜索也可以切换到单个平台。")
-                    .font(BeansFont.appFont(13))
+                    .font(BeansFont.appFont(14))
                     .foregroundStyle(Color.beansComment)
                     .multilineTextAlignment(.center)
             }
@@ -626,7 +648,7 @@ struct SearchView: View {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
                     Label("热门搜索", systemImage: "flame.fill")
-                        .font(BeansFont.appFont(16, .bold))
+                        .font(BeansFont.appFont(18, .bold))
                         .foregroundStyle(Color.beansLabel)
                     Spacer(minLength: 0)
                     Text(provider.rawValue)
@@ -649,7 +671,7 @@ struct SearchView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack {
                         Label("搜索历史", systemImage: "clock.arrow.circlepath")
-                            .font(BeansFont.appFont(16, .bold))
+                            .font(BeansFont.appFont(18, .bold))
                             .foregroundStyle(Color.beansLabel)
                         Spacer(minLength: 0)
                         Button("清空") {
@@ -668,7 +690,7 @@ struct SearchView: View {
                                     performSearch(word)
                                 } label: {
                                     Text(word)
-                                        .font(BeansFont.appFont(13, .medium))
+                                        .font(BeansFont.appFont(15, .medium))
                                         .foregroundStyle(Color.beansLabel)
                                         .lineLimit(1)
                                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -686,15 +708,17 @@ struct SearchView: View {
                                 .buttonStyle(.plain)
                                 .accessibilityLabel("删除搜索记录")
                             }
-                            .padding(.horizontal, 12)
-                            .frame(minHeight: 44)
-                            .background { BeansGlass(shape: Capsule(), forceLiquid: true) }
+                            .padding(.horizontal, 16)
+                            .frame(height: 50)
+                            .background { Capsule().fill(Color.beansCard) }
+                            .overlay { Capsule().strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.7) }
                         }
                     }
                 }
             }
         }
         .padding(.horizontal, 20)
+        .padding(.bottom, 180)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -713,17 +737,18 @@ struct SearchView: View {
         } label: {
             HStack(spacing: 8) {
                 Image(systemName: icon)
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(Color.beansAmber)
                 Text(word)
-                    .font(BeansFont.appFont(13, .medium))
+                    .font(BeansFont.appFont(15, .medium))
                     .foregroundStyle(Color.beansLabel)
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(.horizontal, 16)
-            .frame(minHeight: 52)
-            .background { BeansGlass(shape: Capsule(), forceLiquid: true) }
+            .padding(.horizontal, 18)
+            .frame(height: 50)
+            .background { Capsule().fill(Color.beansCard) }
+            .overlay { Capsule().strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.7) }
         }
         .buttonStyle(.plain)
     }
@@ -731,8 +756,8 @@ struct SearchView: View {
     private var hotSearchLoadingState: some View {
         LazyVGrid(columns: hotSearchColumns, alignment: .leading, spacing: 10) {
                 ForEach(0..<6, id: \.self) { _ in
-                BeansShimmerSkeleton(cornerRadius: 26)
-                    .frame(maxWidth: .infinity, minHeight: 52)
+                BeansShimmerSkeleton(cornerRadius: 25)
+                    .frame(maxWidth: .infinity, minHeight: 50)
             }
         }
     }

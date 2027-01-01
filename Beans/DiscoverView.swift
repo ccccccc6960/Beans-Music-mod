@@ -320,14 +320,13 @@ struct DiscoverView: View {
         }
     }
 
-    /// 顶部问候区：大标题 + 刷新按钮
+    /// 顶部区：平台切换 + 刷新按钮（无问候语）
     private var header: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .center) {
                 circularPlatformSwitcher
                 Spacer()
                 HStack(spacing: 10) {
-                    homeProfileButton
                     if !homeHeaderHideSort {
                         GlassIconButton(systemName: "arrow.up.arrow.down") {
                             BeansHaptics.tap()
@@ -344,7 +343,6 @@ struct DiscoverView: View {
             }
         }
         .padding(.top, isNativeClean ? 4 : 8)
-        .frame(minHeight: homeGreetingHeight > 0 ? homeGreetingHeight : nil, alignment: .top)
     }
 
     /// 主页左上角只留一个圆形平台图标（当前平台），点它菜单切换网易云/QQ/酷狗。
@@ -360,48 +358,13 @@ struct DiscoverView: View {
                 }
             }
         } label: {
-            ZStack {
-                Circle().fill(AnyShapeStyle(source.tint))
-                if let imageName = source.brandImageName {
-                    Image(imageName).resizable().scaledToFit().frame(width: 30, height: 30).clipShape(Circle())
-                } else {
-                    Image(systemName: source.icon).font(.system(size: 20, weight: .semibold)).foregroundStyle(Color.white)
-                }
-            }
-            .frame(width: 52, height: 52)
-            .overlay { Circle().strokeBorder(Color.primary.opacity(0.10), lineWidth: 1) }
-            .contentShape(Circle())
+            BeansPlatformBrandIcon(imageName: source.brandImageName,
+                                   fallbackSystemName: source.icon,
+                                   glowColor: source.brandGlowColor,
+                                   size: 52,
+                                   imageScale: source.brandIconScale)
         }
         .accessibilityLabel(LocalizedStringKey(source.rawValue))
-    }
-
-    /// 主页右上角的“我的”入口，复用我的页面头像并保持液态玻璃边框。
-    private var homeProfileButton: some View {
-        Button {
-            BeansHaptics.tap()
-            showProfile = true
-        } label: {
-            ZStack {
-                BeansAvatarView(remoteURL: auth.user?.avatarURL, size: 38, useCustom: true)
-            }
-            .frame(width: 38, height: 38)
-            .clipShape(Circle())
-            .overlay {
-                Circle()
-                    .strokeBorder(Color.white.opacity(0.28), lineWidth: 0.8)
-            }
-            .padding(4)
-            .background {
-                BeansGlass(
-                    shape: Circle(),
-                    forceLiquid: true
-                )
-            }
-            .clipShape(Circle())
-            .contentShape(Circle())
-        }
-        .buttonStyle(GlassPressButtonStyle(scale: 0.92))
-        .accessibilityLabel(beansLocalized("我的", "Profile"))
     }
 
     /// 平台选择（网易云 / QQ音乐 / 酷狗音乐，样式与搜索页一致）
@@ -490,17 +453,6 @@ struct DiscoverView: View {
         .disabled(homeProviders.count < 2)
     }
 
-    private var greeting: String {
-        let custom = homeGreetingText.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !custom.isEmpty { return custom }
-        let hour = Calendar.current.component(.hour, from: Date())
-        if isNativeClean { return "推荐" }
-        switch hour {
-        case 5..<12: return "早上好"
-        case 12..<18: return "下午好"
-        default: return "晚上好"
-        }
-    }
 
     private var discoverLoadingState: some View {
         VStack(alignment: .leading, spacing: isNativeClean ? 34 : 26) {
@@ -963,9 +915,7 @@ struct DiscoverView: View {
     private var qqRecommendationCards: some View {
         let cardHeight: CGFloat = isNativeClean ? 172 : 160
         VStack(alignment: .leading, spacing: 14) {
-            if !isNativeClean {
-                SectionHeader(title: "推荐")
-            }
+            SectionHeader(title: "推荐")
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(spacing: 14) {
                     neteaseRecommendationCard(
@@ -992,9 +942,7 @@ struct DiscoverView: View {
 
     private var kugouRecommendationCards: some View {
         VStack(alignment: .leading, spacing: 14) {
-            if !isNativeClean {
-                SectionHeader(title: "推荐")
-            }
+            SectionHeader(title: "推荐")
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(spacing: 14) {
                     neteaseRecommendationCard(
@@ -1033,9 +981,7 @@ struct DiscoverView: View {
 
     private var neteaseRecommendationCards: some View {
         VStack(alignment: .leading, spacing: 14) {
-            if !isNativeClean {
-                SectionHeader(title: "推荐")
-            }
+            SectionHeader(title: "推荐")
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(spacing: 14) {
                     neteaseRecommendationCard(
@@ -1086,6 +1032,7 @@ struct DiscoverView: View {
 
     private var dailySongCards: some View {
         VStack(alignment: .leading, spacing: 14) {
+            SectionHeader(title: "推荐")
             // 横滑歌曲卡：每日推荐前 8 首
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(spacing: 12) {
@@ -1786,72 +1733,6 @@ struct DiscoverView: View {
         }
     }
 
-    private var greetingLines: [String] {
-        let custom = homeGreetingText.trimmingCharacters(in: .whitespacesAndNewlines)
-        if custom.isEmpty { return [greeting] }
-        return custom.components(separatedBy: .newlines)
-    }
-
-    private func greetingLineSize(_ index: Int) -> CGFloat {
-        guard index < 3 else { return CGFloat(homeGreetingSize) }
-        let value: Double
-        switch index {
-        case 0: value = homeGreetingLine1Size
-        case 1: value = homeGreetingLine2Size
-        default: value = homeGreetingLine3Size
-        }
-        return CGFloat(value > 0 ? value : homeGreetingSize)
-    }
-
-    private func greetingLineColor(_ index: Int) -> Color {
-        guard index < 3 else { return homeGreetingColor }
-        let raw: String
-        switch index {
-        case 0: raw = homeGreetingLine1ColorHex
-        case 1: raw = homeGreetingLine2ColorHex
-        default: raw = homeGreetingLine3ColorHex
-        }
-        return Color(hex: raw) ?? homeGreetingColor
-    }
-
-    private func greetingLineStyle(_ index: Int) -> AnyShapeStyle {
-        let color = greetingLineColor(index)
-        if homeGreetingGradient {
-            let startHex: String
-            let endHex: String
-            switch index {
-            case 0:
-                startHex = homeGreetingLine1GradientStartHex
-                endHex = homeGreetingLine1GradientEndHex
-            case 1:
-                startHex = homeGreetingLine2GradientStartHex
-                endHex = homeGreetingLine2GradientEndHex
-            case 2:
-                startHex = homeGreetingLine3GradientStartHex
-                endHex = homeGreetingLine3GradientEndHex
-            default:
-                startHex = ""
-                endHex = ""
-            }
-            let start = Color(hex: startHex) ?? Color(hex: homeGreetingGradientStartHex) ?? color
-            let end = Color(hex: endHex) ?? Color(hex: homeGreetingGradientEndHex) ?? color.opacity(0.42)
-            return AnyShapeStyle(LinearGradient(
-                colors: [start, end],
-                startPoint: .top,
-                endPoint: .bottom
-            ))
-        }
-        return AnyShapeStyle(color)
-    }
-
-    private func greetingLineOffsetY(_ index: Int) -> CGFloat {
-        guard index < 3 else { return 0 }
-        switch index {
-        case 0: return CGFloat(homeGreetingLine1OffsetY)
-        case 1: return CGFloat(homeGreetingLine2OffsetY)
-        default: return CGFloat(homeGreetingLine3OffsetY)
-        }
-    }
 
     @MainActor
     private func reloadAfterLoginUpdate(_ provider: SearchProvider) {
@@ -1875,10 +1756,6 @@ struct DiscoverView: View {
         DiscoverCache.shared.save(snapshot, for: source)
     }
 
-    private var homeGreetingColor: Color {
-        if let color = Color(hex: homeGreetingColorHex) { return color }
-        return Color.beansLabel
-    }
 
     /// 网易云歌单广场：切换官方分类时单独拉取（不写缓存）
     @MainActor
