@@ -1,0 +1,44 @@
+name: Unpack uploaded source
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unzip and overwrite repository
+        run: |
+          set -euo pipefail
+          ZIP="Beans-Music-2.0.4-final2.zip"
+          test -f "$ZIP"
+          rm -rf /tmp/unpack && mkdir -p /tmp/unpack
+          unzip -q "$ZIP" -d /tmp/unpack
+          echo "--- zip top level ---"
+          find /tmp/unpack -maxdepth 2 | head -n 100
+          PROJ=$(find /tmp/unpack -name project.yml -printf '%d %p\n' | sort -n | head -n 1 | cut -d' ' -f2-)
+          test -n "$PROJ"
+          SRC=$(dirname "$PROJ")
+          echo "Source root: $SRC"
+          ls -la "$SRC"
+          rsync -a --exclude '.git/' --exclude '__MACOSX/' "$SRC"/ ./
+          rm -f "$ZIP" .github/workflows/unpack-source.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git status --short
+          if git diff --cached --quiet; then
+            echo "No changes after unpack"
+          else
+            git commit -m "Update Beans Music source from uploaded zip"
+            git push origin HEAD:main
+          fi
+      - name: Trigger Build Unsigned IPA
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run build-unsigned-ipa.yml --ref main
