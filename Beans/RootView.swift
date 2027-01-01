@@ -25,7 +25,7 @@ enum RootTab: String, CaseIterable, Identifiable {
         switch self {
         case .discover: return "house.fill"
         case .playlists: return "square.grid.2x2.fill"
-        case .library: return "music.note.house.fill"
+        case .library: return "music.note.list"
         case .profile: return "gearshape.fill"
         case .search: return "magnifyingglass.circle.fill"
         }
@@ -774,7 +774,7 @@ struct RootView: View {
             sidebarLocalPlaylist = playlist
         } label: {
             HStack(spacing: 12) {
-                Image(systemName: "music.note.house.fill")
+                Image(systemName: "music.note.list")
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(Color.beansAmber)
                     .frame(width: 26, height: 26)

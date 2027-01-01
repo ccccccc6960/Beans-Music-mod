@@ -292,128 +292,82 @@ struct LibraryView: View {
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .center) {
-                    VStack(alignment: .leading, spacing: 4) {
-                    libraryTitleButton
-                    Text(librarySubtitle)
-                        .font(BeansFont.appFont(13))
-                        .foregroundStyle(Color.beansComment)
-                }
-                Spacer()
-                HStack(spacing: 10) {
-                BeansProfileShortcutButton {
-                    showProfile = true
-                }
-                if !hideSortButton {
-                    GlassIconButton(systemName: "arrow.up.arrow.down", forceLiquid: isNativeClean) {
-                        BeansHaptics.tap()
-                        showSectionSort = true
-                    }
-                    GlassIconButton(systemName: "list.number", forceLiquid: isNativeClean) {
-                        BeansHaptics.tap()
-                        showSyncedPlaylistSort = true
-                    }
-                }
-                }
-            }
-        }
-        .padding(.top, 8)
+        libraryHeader
     }
 
     private var appleHeader: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            HStack(alignment: .center) {
-                libraryTitleButton
-                Spacer(minLength: 12)
-                BeansProfileShortcutButton {
-                    showProfile = true
-                }
-                if !hideSortButton {
-                    GlassIconButton(systemName: "arrow.up.arrow.down", forceLiquid: isNativeClean) {
-                        BeansHaptics.tap()
-                        showSectionSort = true
-                    }
-                    GlassIconButton(systemName: "list.number", forceLiquid: isNativeClean) {
-                        BeansHaptics.tap()
-                        showSyncedPlaylistSort = true
-                    }
-                }
+        libraryHeader
+    }
+
+    /// 歌单页顶部（截图样式）：左上角圆形平台图标切换，下方大标题与当前平台副标题，右侧不放任何入口。
+    private var libraryHeader: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            circularPlatformSwitcher
+            VStack(alignment: .leading, spacing: 4) {
+                Text("音乐库")
+                    .font(BeansFont.appFont(34, .bold))
+                    .foregroundStyle(Color.beansLabel)
+                Text(librarySubtitle)
+                    .font(BeansFont.appFont(13))
+                    .foregroundStyle(Color.beansComment)
+                    .lineLimit(1)
             }
-            Text(librarySubtitle)
-                .font(BeansFont.appFont(12, .medium))
-                .foregroundStyle(Color.beansComment)
-                .lineLimit(1)
-            Rectangle()
-                .fill(Color.beansLabel.opacity(0.10))
-                .frame(height: 1)
         }
-        .padding(.top, 4)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, isNativeClean ? 4 : 8)
+    }
+
+    /// 左上角圆形平台图标：网易云 / QQ音乐 / 酷狗音乐，与主页圆形切换同款，点击切换歌单平台。
+    private var circularPlatformSwitcher: some View {
+        HStack(spacing: 12) {
+            ForEach(LibraryProvider.allCases) { provider in
+                let selected = source == provider
+                Button {
+                    BeansHaptics.select()
+                    platformPrefs.set(provider.searchProvider, enabled: true)
+                    if source != provider { source = provider }
+                } label: {
+                    ZStack {
+                        Circle()
+                            .fill(selected ? AnyShapeStyle(provider.tint) : AnyShapeStyle(Color.primary.opacity(0.08)))
+                        if let imageName = provider.brandImageName {
+                            Image(imageName)
+                                .resizable()
+                                .scaledToFit()
+                                .frame(width: 24, height: 24)
+                                .clipShape(Circle())
+                        } else {
+                            Image(systemName: provider.icon)
+                                .font(.system(size: 18, weight: .semibold))
+                                .foregroundStyle(selected ? Color.white : Color.beansComment)
+                        }
+                    }
+                    .frame(width: 46, height: 46)
+                    .overlay {
+                        Circle().strokeBorder(
+                            selected ? Color.beansAmber : Color.primary.opacity(0.10),
+                            lineWidth: selected ? 2.5 : 1
+                        )
+                    }
+                    .scaleEffect(selected ? 1.06 : 0.94)
+                    .opacity(selected ? 1 : 0.72)
+                    .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(LocalizedStringKey(provider.rawValue))
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+        .animation(.spring(response: 0.32, dampingFraction: 0.82), value: source)
     }
 
     private var librarySubtitle: String {
         switch source {
         case .netease: return beansLocalized("网易云音乐歌单", "NetEase Cloud Music Playlists")
-        case .qq: return "QQ 音乐收藏与歌单"
-        case .kugou: return "酷狗云端歌单"
+        case .qq: return beansLocalized("QQ音乐歌单", "QQ Music Playlists")
+        case .kugou: return beansLocalized("酷狗音乐歌单", "Kugou Music Playlists")
         }
     }
-
-    private var libraryTitleButton: some View {
-        Text("音乐库")
-            .font(BeansFont.appFont(isNativeClean ? 34 : 30, .bold))
-            .foregroundStyle(Color.beansLabel)
-            .contentShape(Rectangle())
-            .simultaneousGesture(
-                LongPressGesture(minimumDuration: 0.55)
-                    .onEnded { _ in
-                        guard libraryProviders.count > 1 else { return }
-                        BeansHaptics.select()
-                        showLibraryPlatformMenu = true
-                    }
-            )
-    }
-
-    /// 与搜索页和歌单精选页一致的右上角快捷平台菜单。
-    private var libraryPlatformMenu: some View {
-        Menu {
-            ForEach(libraryProviders) { candidate in
-                Button {
-                    BeansHaptics.tap()
-                    guard source != candidate else { return }
-                    source = candidate
-                } label: {
-                    Label(LocalizedStringKey(candidate.rawValue), systemImage: candidate == source ? "checkmark" : candidate.icon)
-                }
-            }
-        } label: {
-            HStack(spacing: 6) {
-                if let imageName = source.brandImageName {
-                    Image(imageName)
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: 15, height: 15)
-                } else {
-                    Image(systemName: source.icon)
-                        .font(.system(size: 12, weight: .semibold))
-                }
-                Text(LocalizedStringKey(source.rawValue))
-                    .lineLimit(1)
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 9, weight: .bold))
-            }
-            .font(BeansFont.appFont(12, .semibold))
-            .foregroundStyle(Color.beansComment)
-            .padding(.horizontal, 11)
-            .padding(.vertical, 6)
-            .background {
-                BeansGlass(shape: Capsule())
-            }
-            .contentShape(Capsule())
-        }
-        .buttonStyle(GlassPressButtonStyle(scale: 0.94))
-    }
-
 
     private var playlistsSection: some View {
         VStack(alignment: .leading, spacing: 12) {
