@@ -676,12 +676,78 @@ struct BeansSheetModifier: ViewModifier {
     }
 }
 
+/// 底栏展开状态：true 时 RootView 用 .never 强制展开，
+/// false 时用 .onScrollDown 让系统在继续上滑时收起成小圆+播放条。
+@MainActor
+final class BeansTabBarMinimizeController: ObservableObject {
+    static let shared = BeansTabBarMinimizeController()
+
+    @Published private(set) var isExpanded = true
+    /// 每页各自累计同方向位移，避免切页时 offset 跳变误判方向。
+    private var accumulatedBySource: [String: CGFloat] = [:]
+
+    private init() {}
+
+    func expand() {
+        accumulatedBySource.removeAll()
+        if !isExpanded { isExpanded = true }
+    }
+
+    func handleScroll(source: String, oldOffset: CGFloat, newOffset: CGFloat) {
+        // 回顶（或顶部橡皮筋下拉）必展开。
+        if newOffset <= 8 {
+            accumulatedBySource[source] = 0
+            if !isExpanded { isExpanded = true }
+            return
+        }
+        let delta = newOffset - oldOffset
+        // 布局跳变/切页恢复位置不是手势方向，忽略。
+        guard delta != 0, abs(delta) <= 200 else { return }
+        var accumulated = accumulatedBySource[source] ?? 0
+        if delta > 0 {
+            // 手指往上滑：内容上移。
+            accumulated = max(accumulated, 0) + delta
+            if accumulated > 28, newOffset > 70 {
+                accumulated = 0
+                if isExpanded { isExpanded = false }
+            }
+        } else {
+            // 手指往下滑：内容下移，立即展开，不必等回顶。
+            accumulated = min(accumulated, 0) + delta
+            if accumulated < -28 {
+                accumulated = 0
+                if !isExpanded { isExpanded = true }
+            }
+        }
+        accumulatedBySource[source] = accumulated
+    }
+}
+
 extension View {
     /// 主页在 iOS 26+ 使用透明导航栏，让壁纸和内容可延伸到顶部安全区域。
     @ViewBuilder
     func beansHomeNavigationBarTransparent() -> some View {
         if #available(iOS 26, *) {
             self.toolbarBackground(.hidden, for: .navigationBar)
+        } else {
+            self
+        }
+    }
+
+    /// 底栏收起/展开方向跟踪：手指往上滑（内容上移、offset 增大）收起，
+    /// 手指往下滑（内容下移、offset 减小）或回顶展开。
+    /// 系统 .onScrollDown 只负责收起、展开时机不可靠，故由这里判断方向，
+    /// RootView 据此在 .never（强制展开）与 .onScrollDown（允许收起）间切换。
+    @ViewBuilder
+    func beansTabBarScrollDirection(source: String, enabled: Bool = true) -> some View {
+        if enabled, #available(iOS 18, *) {
+            self.onScrollGeometryChange(for: CGFloat.self) { geometry in
+                geometry.contentOffset.y + geometry.contentInsets.top
+            } action: { oldValue, newValue in
+                BeansTabBarMinimizeController.shared.handleScroll(
+                    source: source, oldOffset: oldValue, newOffset: newValue
+                )
+            }
         } else {
             self
         }

@@ -182,6 +182,7 @@ struct LibraryView: View {
                 .beansAdaptiveContentWidth()
             }
             .beansScrollIndicatorsHidden()
+            .beansTabBarScrollDirection(source: "library")
         }
         .task {
             source = platformPrefs.ensureVisible(source)

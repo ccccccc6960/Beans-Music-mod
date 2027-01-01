@@ -52,6 +52,8 @@ final class DiscoverCache {
     }
 
     /// 登录账号发生变化时清除该平台的主页快照，避免匿名或旧账号的每日推荐被继续复用。
+    func clearAll() { store = [:]; UserDefaults.standard.removeObject(forKey: storageKey) }
+
     func invalidate(_ source: SearchProvider) {
         store.removeValue(forKey: source.rawValue)
         persist()

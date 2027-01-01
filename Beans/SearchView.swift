@@ -421,6 +421,7 @@ struct SearchView: View {
             }
             .beansScrollIndicatorsHidden()
             .beansScrollDismissesKeyboard()
+            .beansTabBarScrollDirection(source: "search")
         }
     }
 
@@ -446,6 +447,7 @@ struct SearchView: View {
             }
             .beansScrollIndicatorsHidden()
             .beansScrollDismissesKeyboard()
+            .beansTabBarScrollDirection(source: "search")
         }
     }
 

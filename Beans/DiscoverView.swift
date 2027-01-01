@@ -197,6 +197,7 @@ struct DiscoverView: View {
                 }
             }
             .beansScrollIndicatorsHidden()
+            .beansTabBarScrollDirection(source: "discover")
             .confirmationDialog("主页平台", isPresented: $showHomePlatformMenu, titleVisibility: .visible) {
                 homePlatformSelectionMenu
             }

@@ -91,6 +91,11 @@ final class SyncedPlaylistCache {
         now.timeIntervalSince(entry.savedAt) < songTTL
     }
 
+    func clearAll() {
+        lock.lock(); playlistEntries = [:]; songEntries = [:]; lock.unlock()
+        defaults.removeObject(forKey: playlistsKey); defaults.removeObject(forKey: songsKey)
+    }
+
     func clear(source: SongSource, accountID: String) {
         lock.lock()
         let playlistKey = cacheKey(source: source, accountID: accountID)

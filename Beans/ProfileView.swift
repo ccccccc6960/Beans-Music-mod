@@ -893,6 +893,9 @@ struct SettingsView: View {
     @AppStorage("beans.showSongVIPBadge") private var showSongVIPBadge = true
     /// 高刷新率请求，默认开启
     @AppStorage("beans.enableHighRefresh120") private var enableHighRefresh = true
+    @AppStorage("beans.immersiveDetailInterface") private var immersiveDetailInterface = true
+    @AppStorage("beans.lockScreenImmersiveCover") private var lockScreenImmersiveCover = false
+    @AppStorage("beans.liquidContainerColorHex") private var liquidContainerColorHex = ""
     @AppStorage("beans.showExclusiveBadge") private var showExclusiveBadge = true
     @AppStorage("beans.showDeveloperTools") private var showDeveloperTools = false
     @AppStorage("beans.audio.mixothers.v1") private var mixesWithOthers = false
@@ -949,7 +952,7 @@ struct SettingsView: View {
     @ObservedObject private var kugouAuth = KugouMusicAuth.shared
 
     @State private var appearanceExpanded = false
-    @State private var appearanceDetailsExpanded = false
+    @State private var appearanceDetailsExpanded = true
     @State private var platformExpanded = false
     @State private var playbackExpanded = false
     @State private var audioQualityExpanded = false
@@ -976,6 +979,9 @@ struct SettingsView: View {
     @State private var updateResult: UpdateChecker.CheckResult?
     @State private var showUpdateResult = false
     @State private var disclaimerExpanded = false
+    @State private var cacheExpanded = false
+    @State private var cacheUsage: [BeansCacheCategory: BeansCacheUsage] = [:]
+    @State private var cacheBusy = false
     @State private var showFloatingImagePicker = false
     @State private var showTabVisibilitySettings = false
     @State private var settingsSearchText = ""
@@ -1442,6 +1448,7 @@ struct SettingsView: View {
             .beansAdaptiveContentWidth()
         }
         .beansScrollIndicatorsHidden()
+        .beansTabBarScrollDirection(source: "profile", enabled: onClose == nil)
     }
 
     private func closeSettings() {
@@ -1492,7 +1499,7 @@ struct SettingsView: View {
     private var showEqualizerSettings: Bool { settingsMatches("均衡器 音效") }
     private var showBackupSettings: Bool { settingsMatches("备份 恢复 导出 导入 缓存") }
     private var showChangelogSettings: Bool { settingsMatches("更新 日志 版本") }
-    private var showSupportSettings: Bool { settingsMatches("帮助 声明 检查更新") }
+    private var showSupportSettings: Bool { settingsMatches("帮助 声明 检查更新 缓存 清理") }
 
     private var hasSettingsSearchResults: Bool {
         showAccountSettings || showAppearanceSettings || showPlatformSettings
@@ -1901,54 +1908,14 @@ struct SettingsView: View {
             }
             .buttonStyle(GlassPressButtonStyle(scale: 0.98))
 
-            catalogDivider
-            Button {
-                BeansHaptics.select()
-                withAnimation(.easeInOut(duration: 0.25)) { appearanceExpanded = true }
-            } label: {
-                HStack(spacing: 12) {
-                    Image(systemName: "wand.and.stars")
-                        .font(.system(size: 14))
-                        .foregroundStyle(Color.beansAmber)
-                        .frame(width: 28)
-                    Text("动态壁纸")
-                        .font(BeansFont.appFont(15))
-                        .foregroundStyle(Color.beansLabel)
-                    Spacer()
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(Color.beansComment.opacity(0.6))
-                }
-                .padding(.horizontal, 4)
-                .padding(.vertical, 14)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(GlassPressButtonStyle(scale: 0.98))
-            catalogDivider
-            Toggle(isOn: $enableHighRefresh) {
-                HStack(spacing: 12) {
-                    Image(systemName: "speedometer")
-                        .font(.system(size: 14))
-                        .foregroundStyle(Color.beansAmber)
-                        .frame(width: 28)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("高刷新率")
-                            .font(BeansFont.appFont(15))
-                            .foregroundStyle(Color.beansLabel)
-                        Text("最高 120 Hz")
-                            .font(BeansFont.appFont(12))
-                            .foregroundStyle(Color.beansComment)
-                    }
-                }
-            }
-            .toggleStyle(.switch)
-            .tint(Color.beansAmber)
-            .onChange(of: enableHighRefresh) { enabled in
-                HighRefreshKeeper.shared.configure(enabled: enabled)
-            }
-
             if appearanceExpanded {
             VStack(alignment: .leading, spacing: 14) {
+                Toggle("沉浸详情界面", isOn: $immersiveDetailInterface)
+                    .font(BeansFont.appFont(15))
+                    .tint(Color.beansAmber)
+                Toggle("锁屏沉浸封面", isOn: $lockScreenImmersiveCover)
+                    .font(BeansFont.appFont(15))
+                    .tint(Color.beansAmber)
                 Picker("主题模式", selection: $themeModeRaw) {
                     ForEach(BeansThemeMode.allCases) { mode in
                         Text(LocalizedStringKey(mode.title)).tag(mode.rawValue)
@@ -2069,6 +2036,26 @@ struct SettingsView: View {
                 }
                 .buttonStyle(.plain)
 
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 12) {
+                        Image(systemName: "square.grid.2x2")
+                            .font(.system(size: 14))
+                            .foregroundStyle(Color.beansAmber)
+                            .frame(width: 28)
+                        Text("底栏图标样式")
+                            .font(BeansFont.appFont(15))
+                            .foregroundStyle(Color.beansLabel)
+                        Spacer()
+                    }
+                    Picker("底栏图标样式", selection: $tabIconStyleRaw) {
+                        ForEach(BeansTabIconStyle.allCases) { style in
+                            Text(style.title).tag(style.rawValue)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .tint(Color.beansAmber)
+                }
+
                 Toggle(isOn: $showSongVIPBadge) {
                     HStack(spacing: 12) {
                         Image(systemName: "crown.fill")
@@ -2115,6 +2102,49 @@ struct SettingsView: View {
                         }
                     }
                     .pickerStyle(.segmented)
+                }
+
+                Divider().overlay(Color.beansComment.opacity(0.15))
+
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Image(systemName: "drop.fill")
+                            .font(.system(size: 14))
+                            .foregroundStyle(Color.beansAmber)
+                            .frame(width: 28)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("液态容器颜色")
+                                .font(BeansFont.appFont(15))
+                                .foregroundStyle(Color.beansLabel)
+                            Text("只影响 Beans 自定义液态容器，系统原生玻璃不变")
+                                .font(BeansFont.appFont(11))
+                                .foregroundStyle(Color.beansComment)
+                        }
+                        Spacer()
+                        ColorPicker("", selection: Binding(
+                            get: { Color(hex: liquidContainerColorHex) ?? Color.beansBackground },
+                            set: { liquidContainerColorHex = $0.hexString }
+                        ))
+                        .labelsHidden()
+                    }
+                    HStack(spacing: 12) {
+                        Button {
+                            liquidContainerColorHex = ""
+                            BeansHaptics.select()
+                        } label: {
+                            Text("恢复默认")
+                                .font(BeansFont.appFont(13, .medium))
+                                .foregroundStyle(Color.beansAmber)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 6)
+                                .background { BeansSurface(shape: Capsule()) }
+                        }
+                        .buttonStyle(.plain)
+                        Spacer()
+                        Text(liquidContainerColorHex.isEmpty ? "默认清透" : "已自定义")
+                            .font(BeansFont.appFont(12))
+                            .foregroundStyle(Color.beansComment)
+                    }
                 }
 
                 Divider().overlay(Color.beansComment.opacity(0.15))
@@ -2613,7 +2643,7 @@ struct SettingsView: View {
                 }
                     }
                 } label: {
-                    Label("更多外观与主页设置", systemImage: "slider.horizontal.3")
+                    Label("界面、字体与静态壁纸", systemImage: "slider.horizontal.3")
                         .font(BeansFont.appFont(14, .semibold))
                         .foregroundStyle(Color.beansLabel)
                 }
@@ -2622,6 +2652,29 @@ struct SettingsView: View {
             .padding(.horizontal, 4)
             .padding(.bottom, 14)
             }
+            catalogDivider
+            Toggle(isOn: $enableHighRefresh) {
+                HStack(spacing: 12) {
+                    Image(systemName: "speedometer")
+                        .font(.system(size: 14))
+                        .foregroundStyle(Color.beansAmber)
+                        .frame(width: 28)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("高刷新率")
+                            .font(BeansFont.appFont(15))
+                            .foregroundStyle(Color.beansLabel)
+                        Text("最高 120 Hz")
+                            .font(BeansFont.appFont(12))
+                            .foregroundStyle(Color.beansComment)
+                    }
+                }
+            }
+            .toggleStyle(.switch)
+            .tint(Color.beansAmber)
+            .onChange(of: enableHighRefresh) { enabled in
+                HighRefreshKeeper.shared.configure(enabled: enabled)
+            }
+
         }
     }
 
@@ -3262,6 +3315,8 @@ struct SettingsView: View {
                 }
             }
             catalogDivider
+            cacheCleanupSection
+            catalogDivider
             VStack(alignment: .leading, spacing: 8) {
                 Button {
                     withAnimation(.easeInOut(duration: 0.2)) { disclaimerExpanded.toggle() }
@@ -3292,6 +3347,116 @@ struct SettingsView: View {
             }
             .padding(.horizontal, 4)
             .padding(.vertical, 14)
+        }
+    }
+
+
+    private var cacheTotalBytes: Int64 { cacheUsage.values.reduce(0) { $0 + $1.bytes } }
+
+    private func refreshCacheUsage() {
+        DispatchQueue.global(qos: .utility).async {
+            let usage = BeansCacheCleaner.usage()
+            DispatchQueue.main.async { cacheUsage = usage }
+        }
+    }
+
+    private var cacheCleanupSection: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button {
+                withAnimation(.easeInOut(duration: 0.2)) { cacheExpanded.toggle() }
+                if cacheExpanded { refreshCacheUsage() }
+            } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: "internaldrive")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(Color.beansAmber)
+                        .frame(width: 28)
+                    Text("缓存清理")
+                        .font(BeansFont.appFont(14, .semibold))
+                        .foregroundStyle(Color.beansLabel)
+                    Spacer()
+                    Text(BeansCacheCleaner.format(cacheTotalBytes))
+                        .font(BeansFont.appFont(13))
+                        .foregroundStyle(Color.beansComment)
+                    Image(systemName: cacheExpanded ? "chevron.up" : "chevron.down")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(Color.beansComment.opacity(0.65))
+                }
+                .padding(.horizontal, 4)
+                .padding(.vertical, 14)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .onAppear { refreshCacheUsage() }
+
+            if cacheExpanded {
+                VStack(spacing: 0) {
+                    ForEach(BeansCacheCategory.allCases) { category in
+                        let usage = cacheUsage[category] ?? BeansCacheUsage()
+                        HStack(spacing: 12) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(category.title)
+                                    .font(BeansFont.appFont(14))
+                                    .foregroundStyle(Color.beansLabel)
+                                if let memory = usage.memoryBytes, memory > 0 {
+                                    Text("内存 \(BeansCacheCleaner.format(memory))")
+                                        .font(BeansFont.appFont(11))
+                                        .foregroundStyle(Color.beansComment)
+                                }
+                            }
+                            Spacer()
+                            Text(BeansCacheCleaner.format(usage.bytes))
+                                .font(BeansFont.appFont(13))
+                                .foregroundStyle(Color.beansComment)
+                            Button {
+                                guard !cacheBusy else { return }
+                                cacheBusy = true
+                                BeansCacheCleaner.clear(category) {
+                                    cacheBusy = false
+                                    refreshCacheUsage()
+                                }
+                            } label: {
+                                Image(systemName: "trash")
+                                    .font(.system(size: 16))
+                                    .foregroundStyle(usage.bytes > 0 ? Color.beansAmber : Color.beansAmber.opacity(0.3))
+                                    .frame(width: 36, height: 36)
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(cacheBusy || usage.bytes == 0)
+                        }
+                        .padding(.horizontal, 4)
+                        .padding(.vertical, 10)
+                    }
+                    Button {
+                        guard !cacheBusy else { return }
+                        cacheBusy = true
+                        let group = DispatchGroup()
+                        for category in BeansCacheCategory.allCases {
+                            group.enter()
+                            BeansCacheCleaner.clear(category) { group.leave() }
+                        }
+                        group.notify(queue: .main) {
+                            cacheBusy = false
+                            refreshCacheUsage()
+                        }
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: "trash")
+                            Text(cacheBusy ? "清理中…" : "清理全部缓存")
+                            Spacer()
+                            Image(systemName: "arrow.clockwise")
+                        }
+                        .font(BeansFont.appFont(14, .semibold))
+                        .foregroundStyle(Color.beansAmber)
+                        .padding(.horizontal, 4)
+                        .padding(.vertical, 12)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(cacheBusy)
+                }
+                .padding(.bottom, 6)
+            }
         }
     }
 

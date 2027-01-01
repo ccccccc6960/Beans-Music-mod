@@ -104,6 +104,7 @@ struct RootView: View {
     @Environment(\.colorScheme) private var colorScheme
     @ObservedObject private var platformPrefs = PlatformPreferenceStore.shared
     @ObservedObject private var localLibrary = LocalLibraryStore.shared
+    @ObservedObject private var tabBarMinimize = BeansTabBarMinimizeController.shared
     @ObservedObject private var qqAuth = QQMusicAuth.shared
     @ObservedObject private var kugouAuth = KugouMusicAuth.shared
     @AppStorage("beans.themeMode") private var themeModeRaw = BeansThemeMode.system.rawValue
@@ -271,6 +272,10 @@ struct RootView: View {
         }
         .animation(.spring(response: 0.4, dampingFraction: 0.86), value: player.currentSong?.id)
         .animation(.easeInOut(duration: 0.22), value: selection)
+        .onChange(of: selection) { _ in
+            // 切页先展开底栏，避免上一页收起状态带到新页且滑不出来。
+            tabBarMinimize.expand()
+        }
         .overlay(alignment: .bottom) {
             ToastView(center: ToastCenter.shared)
         }
@@ -469,7 +474,7 @@ struct RootView: View {
             }
         }
         .tint(Color.red)
-        .tabBarMinimizeBehavior(isPadLandscape ? .never : .onScrollDown)
+        .tabBarMinimizeBehavior(isPadLandscape || tabBarMinimize.isExpanded ? .never : .onScrollDown)
     }
 
     @available(iOS 26.0, *)
@@ -509,7 +514,7 @@ struct RootView: View {
             }
         }
         .tint(Color.red)
-        .tabBarMinimizeBehavior(isPadLandscape ? .never : .onScrollDown)
+        .tabBarMinimizeBehavior(isPadLandscape || tabBarMinimize.isExpanded ? .never : .onScrollDown)
     }
 
     private func nativeTabTitle(_ tab: RootTab) -> LocalizedStringKey {

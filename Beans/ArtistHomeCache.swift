@@ -30,6 +30,8 @@ final class ArtistHomeCache {
         return entries[key]
     }
 
+    func clearAll() { lock.lock(); entries = [:]; lock.unlock(); defaults.removeObject(forKey: storageKey) }
+
     func isFresh(_ entry: Entry, now: Date = Date()) -> Bool {
         now.timeIntervalSince(entry.savedAt) < ttl
     }
