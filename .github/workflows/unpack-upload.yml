@@ -1,0 +1,46 @@
+name: Unpack uploaded zip
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Unpack and commit
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          ZIP="Beans-Music-2.0.4-final27.zip"
+          test -f "$ZIP"
+          rm -rf /tmp/unpacked && mkdir -p /tmp/unpacked
+          unzip -q -o "$ZIP" -d /tmp/unpacked
+          echo "--- top level ---"
+          find /tmp/unpacked -maxdepth 2 | head -50
+          SRC=/tmp/unpacked
+          if [ ! -f "$SRC/project.yml" ]; then
+            FOUND=$(find /tmp/unpacked -maxdepth 3 -name project.yml | head -1)
+            if [ -n "$FOUND" ]; then SRC=$(dirname "$FOUND"); fi
+          fi
+          echo "SRC=$SRC"
+          test -f "$SRC/project.yml"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          rsync -a --exclude='.git/' --exclude='.github/' "$SRC"/ ./
+          rm -f "$ZIP" .github/workflows/unpack-upload.yml
+          git add -A
+          git status --short
+          git commit -m "Replace source with Beans-Music-2.0.4-final27"
+          git push origin HEAD:main
+      - name: Trigger IPA build
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run build-unsigned-ipa.yml --ref main
