@@ -260,6 +260,7 @@ struct LibraryView: View {
                 Button {
                     BeansHaptics.tap()
                     guard source != candidate else { return }
+                    platformPrefs.set(candidate.searchProvider, enabled: true)
                     source = candidate
                 } label: {
                     Label(LocalizedStringKey(candidate.rawValue), systemImage: candidate == source ? "checkmark" : candidate.icon)
@@ -317,48 +318,30 @@ struct LibraryView: View {
         .padding(.top, isNativeClean ? 4 : 8)
     }
 
-    /// 左上角圆形平台图标：网易云 / QQ音乐 / 酷狗音乐，与主页圆形切换同款，点击切换歌单平台。
+    /// 左上角单个圆形当前平台图标，点击弹出菜单切换网易云 / QQ音乐 / 酷狗音乐。
     private var circularPlatformSwitcher: some View {
-        HStack(spacing: 12) {
-            ForEach(LibraryProvider.allCases) { provider in
-                let selected = source == provider
-                Button {
-                    BeansHaptics.select()
-                    platformPrefs.set(provider.searchProvider, enabled: true)
-                    if source != provider { source = provider }
-                } label: {
-                    ZStack {
-                        Circle()
-                            .fill(selected ? AnyShapeStyle(provider.tint) : AnyShapeStyle(Color.primary.opacity(0.08)))
-                        if let imageName = provider.brandImageName {
-                            Image(imageName)
-                                .resizable()
-                                .scaledToFit()
-                                .frame(width: 24, height: 24)
-                                .clipShape(Circle())
-                        } else {
-                            Image(systemName: provider.icon)
-                                .font(.system(size: 18, weight: .semibold))
-                                .foregroundStyle(selected ? Color.white : Color.beansComment)
-                        }
-                    }
-                    .frame(width: 46, height: 46)
-                    .overlay {
-                        Circle().strokeBorder(
-                            selected ? Color.beansAmber : Color.primary.opacity(0.10),
-                            lineWidth: selected ? 2.5 : 1
-                        )
-                    }
-                    .scaleEffect(selected ? 1.06 : 0.94)
-                    .opacity(selected ? 1 : 0.72)
-                    .contentShape(Circle())
+        Button {
+            BeansHaptics.select()
+            showLibraryPlatformMenu = true
+        } label: {
+            ZStack {
+                Circle().fill(Color.white)
+                if let imageName = source.brandImageName {
+                    Image(imageName).resizable().scaledToFit()
+                        .frame(width: 44, height: 44).clipShape(Circle())
+                } else {
+                    Image(systemName: source.icon)
+                        .font(.system(size: 22, weight: .semibold))
+                        .foregroundStyle(source.tint)
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(LocalizedStringKey(provider.rawValue))
-                .accessibilityAddTraits(selected ? .isSelected : [])
             }
+            .frame(width: 52, height: 52)
+            .overlay { Circle().strokeBorder(Color.primary.opacity(0.10), lineWidth: 1) }
+            .shadow(color: .black.opacity(0.08), radius: 6, y: 2)
+            .contentShape(Circle())
         }
-        .animation(.spring(response: 0.32, dampingFraction: 0.82), value: source)
+        .buttonStyle(.plain)
+        .accessibilityLabel(LocalizedStringKey(source.rawValue))
     }
 
     private var librarySubtitle: String {

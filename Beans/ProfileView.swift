@@ -1423,9 +1423,11 @@ struct SettingsView: View {
                     }
                 }
                 AnyView(settingsSearchField)
-                AnyView(coreSettingsGroup)
-                AnyView(playbackSettingsGroup)
-                AnyView(utilitySettingsGroup)
+                AnyView(accountPlatformSettingsGroup)
+                AnyView(appearanceSettingsGroup)
+                AnyView(playbackAudioSettingsGroup)
+                AnyView(dataSettingsGroup)
+                AnyView(aboutSettingsGroup)
                 if !hasSettingsSearchResults {
                     Text("没有找到相关设置")
                         .font(BeansFont.appFont(14))
@@ -1498,41 +1500,78 @@ struct SettingsView: View {
             || showBackupSettings || showChangelogSettings || showSupportSettings
     }
 
+    private func settingsGroupHeader(_ title: String) -> some View {
+        Text(title)
+            .font(BeansFont.appFont(13, .medium))
+            .foregroundStyle(Color.beansComment)
+            .padding(.leading, 16)
+            .padding(.bottom, 8)
+    }
+
     @ViewBuilder
-    private var coreSettingsGroup: some View {
-        if showAccountSettings || showAppearanceSettings || showPlatformSettings {
-            SettingsCatalogGroup {
-                if showAccountSettings { accountSection }
-                if showAccountSettings && (showAppearanceSettings || showPlatformSettings) { catalogDivider }
-                if showAppearanceSettings { appearanceSection }
-                if showAppearanceSettings && showPlatformSettings { catalogDivider }
-                if showPlatformSettings { platformSection }
+    private var accountPlatformSettingsGroup: some View {
+        if showAccountSettings || showPlatformSettings {
+            VStack(alignment: .leading, spacing: 0) {
+                settingsGroupHeader("账号与平台")
+                SettingsCatalogGroup {
+                    if showAccountSettings { accountSection }
+                    if showAccountSettings && showPlatformSettings { catalogDivider }
+                    if showPlatformSettings { platformSection }
+                }
             }
         }
     }
 
     @ViewBuilder
-    private var playbackSettingsGroup: some View {
+    private var appearanceSettingsGroup: some View {
+        if showAppearanceSettings {
+            VStack(alignment: .leading, spacing: 0) {
+                settingsGroupHeader("外观与界面")
+                SettingsCatalogGroup {
+                    appearanceSection
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var playbackAudioSettingsGroup: some View {
         if showAudioSettings || showPlaybackSettings || showEqualizerSettings {
-            SettingsCatalogGroup {
-                if showAudioSettings { audioQualitySection }
-                if showAudioSettings && (showPlaybackSettings || showEqualizerSettings) { catalogDivider }
-                if showPlaybackSettings { playbackSection }
-                if showPlaybackSettings && showEqualizerSettings { catalogDivider }
-                if showEqualizerSettings { equalizerSection }
+            VStack(alignment: .leading, spacing: 0) {
+                settingsGroupHeader("播放与音效")
+                SettingsCatalogGroup {
+                    if showAudioSettings { audioQualitySection }
+                    if showAudioSettings && (showPlaybackSettings || showEqualizerSettings) { catalogDivider }
+                    if showPlaybackSettings { playbackSection }
+                    if showPlaybackSettings && showEqualizerSettings { catalogDivider }
+                    if showEqualizerSettings { equalizerSection }
+                }
             }
         }
     }
 
     @ViewBuilder
-    private var utilitySettingsGroup: some View {
-        if showBackupSettings || showChangelogSettings || showSupportSettings {
-            SettingsCatalogGroup {
-                if showBackupSettings { backupSection }
-                if showBackupSettings && (showChangelogSettings || showSupportSettings) { catalogDivider }
-                if showChangelogSettings { changelogSection }
-                if showChangelogSettings && showSupportSettings { catalogDivider }
-                if showSupportSettings { settingsSupportSection }
+    private var dataSettingsGroup: some View {
+        if showBackupSettings {
+            VStack(alignment: .leading, spacing: 0) {
+                settingsGroupHeader("数据管理")
+                SettingsCatalogGroup {
+                    backupSection
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var aboutSettingsGroup: some View {
+        if showChangelogSettings || showSupportSettings {
+            VStack(alignment: .leading, spacing: 0) {
+                settingsGroupHeader("关于与支持")
+                SettingsCatalogGroup {
+                    if showChangelogSettings { changelogSection }
+                    if showChangelogSettings && showSupportSettings { catalogDivider }
+                    if showSupportSettings { settingsSupportSection }
+                }
             }
         }
     }
@@ -1862,6 +1901,30 @@ struct SettingsView: View {
             }
             .buttonStyle(GlassPressButtonStyle(scale: 0.98))
 
+            catalogDivider
+            Button {
+                BeansHaptics.select()
+                withAnimation(.easeInOut(duration: 0.25)) { appearanceExpanded = true }
+            } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: "wand.and.stars")
+                        .font(.system(size: 14))
+                        .foregroundStyle(Color.beansAmber)
+                        .frame(width: 28)
+                    Text("动态壁纸")
+                        .font(BeansFont.appFont(15))
+                        .foregroundStyle(Color.beansLabel)
+                    Spacer()
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(Color.beansComment.opacity(0.6))
+                }
+                .padding(.horizontal, 4)
+                .padding(.vertical, 14)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(GlassPressButtonStyle(scale: 0.98))
+            catalogDivider
             Toggle(isOn: $enableHighRefresh) {
                 HStack(spacing: 12) {
                     Image(systemName: "speedometer")
@@ -1869,10 +1932,10 @@ struct SettingsView: View {
                         .foregroundStyle(Color.beansAmber)
                         .frame(width: 28)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("高刷新率（120Hz）")
+                        Text("高刷新率")
                             .font(BeansFont.appFont(15))
                             .foregroundStyle(Color.beansLabel)
-                        Text("整个软件请求设备最高刷新率，最高 120Hz")
+                        Text("最高 120 Hz")
                             .font(BeansFont.appFont(12))
                             .foregroundStyle(Color.beansComment)
                     }
