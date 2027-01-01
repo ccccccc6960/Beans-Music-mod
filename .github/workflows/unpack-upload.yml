@@ -1,0 +1,60 @@
+name: Unpack uploaded zip
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack zip over repository
+        run: |
+          set -e
+          ZIP="Beans-Music-2.0.4-final11.zip"
+          test -f "$ZIP"
+          rm -rf /tmp/unpacked && mkdir -p /tmp/unpacked
+          unzip -q -o "$ZIP" -d /tmp/unpacked
+          rm -rf /tmp/unpacked/__MACOSX
+          find /tmp/unpacked -name .DS_Store -delete
+          SRC=/tmp/unpacked
+          entries=$(find /tmp/unpacked -mindepth 1 -maxdepth 1 | wc -l)
+          if [ "$entries" -eq 1 ]; then
+            only=$(find /tmp/unpacked -mindepth 1 -maxdepth 1)
+            if [ -d "$only" ] && [ ! -f /tmp/unpacked/project.yml ]; then SRC="$only"; fi
+          fi
+          echo "Source root: $SRC"
+          find "$SRC" -maxdepth 2 | head -n 100
+          test -f "$SRC/project.yml"
+          mkdir -p /tmp/keep-workflows
+          cp -a .github/workflows/build-unsigned-ipa.yml .github/workflows/build-test-ipa.yml /tmp/keep-workflows/ 2>/dev/null || true
+          cp -a "$SRC"/. .
+          mkdir -p .github/workflows
+          for f in /tmp/keep-workflows/*.yml; do [ -e "$f" ] && cp -n "$f" .github/workflows/ || true; done
+          rm -f "$ZIP" .github/workflows/unpack-upload.yml
+          if [ ! -d BeansTests ]; then
+            python3 - <<'PY'
+          import re
+          s=open('project.yml').read()
+          s=re.sub(r'(?m)^  BeansTests:\n(?:    .*\n|\n)+', '', s)
+          s=re.sub(r'(?m)^    test:\n      targets:\n        - BeansTests\n', '', s)
+          s=re.sub(r'(?m)^\s*- BeansTests\n', '', s)
+          open('project.yml','w').write(s)
+          PY
+          fi
+          grep -n 'BeansTests' project.yml || echo 'No BeansTests reference left'
+          grep -n 'MARKETING_VERSION\|CURRENT_PROJECT_VERSION' project.yml || true
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git status --short
+          git commit -m "Unpack Beans-Music-2.0.4-final11.zip (overwrite)"
+          git push
+      - name: Trigger unsigned IPA build
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run build-unsigned-ipa.yml --ref main
