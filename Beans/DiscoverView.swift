@@ -346,60 +346,32 @@ struct DiscoverView: View {
         .frame(minHeight: homeGreetingHeight > 0 ? homeGreetingHeight : nil, alignment: .top)
     }
 
-    /// 主页左上角圆形平台图标：网易云 / QQ音乐 / 酷狗音乐，点击切换主页数据源。
+    /// 主页左上角只留一个圆形平台图标（当前平台），点它菜单切换网易云/QQ/酷狗。
     private var circularPlatformSwitcher: some View {
-        HStack(spacing: 12) {
+        Menu {
             ForEach(SearchProvider.allCases) { provider in
-                let selected = source == provider
                 Button {
                     BeansHaptics.select()
                     platformPrefs.set(provider, enabled: true)
                     if source != provider { homeSourceRaw = provider.rawValue }
                 } label: {
-                    ZStack {
-                        Circle()
-                            .fill(selected ? AnyShapeStyle(provider.tint) : AnyShapeStyle(Color.primary.opacity(0.08)))
-                        if let imageName = provider.brandImageName {
-                            Image(imageName)
-                                .resizable()
-                                .scaledToFit()
-                                .frame(width: 24, height: 24)
-                                .clipShape(Circle())
-                        } else {
-                            Image(systemName: provider.icon)
-                                .font(.system(size: 18, weight: .semibold))
-                                .foregroundStyle(selected ? Color.white : Color.beansComment)
-                        }
-                    }
-                    .frame(width: 46, height: 46)
-                    .overlay {
-                        Circle().strokeBorder(
-                            selected ? Color.beansAmber : Color.primary.opacity(0.10),
-                            lineWidth: selected ? 2.5 : 1
-                        )
-                    }
-                    .scaleEffect(selected ? 1.06 : 0.94)
-                    .opacity(selected ? 1 : 0.72)
-                    .contentShape(Circle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(LocalizedStringKey(provider.rawValue))
-                .accessibilityAddTraits(selected ? .isSelected : [])
-            }
-            VStack(alignment: .leading, spacing: 2) {
-                Text(LocalizedStringKey(source.rawValue))
-                    .font(BeansFont.appFont(16, .bold))
-                    .foregroundStyle(Color.beansLabel)
-                    .lineLimit(1)
-                if !homeHideUsername, let nickname = auth.user?.nickname, !nickname.isEmpty {
-                    Text(nickname)
-                        .font(BeansFont.appFont(12))
-                        .foregroundStyle(Color.beansComment)
-                        .lineLimit(1)
+                    Label(LocalizedStringKey(provider.rawValue), systemImage: provider == source ? "checkmark" : provider.icon)
                 }
             }
+        } label: {
+            ZStack {
+                Circle().fill(AnyShapeStyle(source.tint))
+                if let imageName = source.brandImageName {
+                    Image(imageName).resizable().scaledToFit().frame(width: 30, height: 30).clipShape(Circle())
+                } else {
+                    Image(systemName: source.icon).font(.system(size: 20, weight: .semibold)).foregroundStyle(Color.white)
+                }
+            }
+            .frame(width: 52, height: 52)
+            .overlay { Circle().strokeBorder(Color.primary.opacity(0.10), lineWidth: 1) }
+            .contentShape(Circle())
         }
-        .animation(.spring(response: 0.32, dampingFraction: 0.82), value: source)
+        .accessibilityLabel(LocalizedStringKey(source.rawValue))
     }
 
     /// 主页右上角的“我的”入口，复用我的页面头像并保持液态玻璃边框。

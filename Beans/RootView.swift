@@ -15,7 +15,7 @@ enum RootTab: String, CaseIterable, Identifiable {
         case .discover: return "主页"
         case .playlists: return "精选"
         case .library: return "歌单"
-        case .profile: return "设置"
+        case .profile: return "我的"
         case .search: return "搜索"
         }
     }
@@ -26,14 +26,14 @@ enum RootTab: String, CaseIterable, Identifiable {
         case .discover: return "house.fill"
         case .playlists: return "square.grid.2x2.fill"
         case .library: return "music.note.list"
-        case .profile: return "gearshape.fill"
+        case .profile: return "person.circle.fill"
         case .search: return "magnifyingglass.circle.fill"
         }
     }
 
     func assetName(for style: BeansTabIconStyle) -> String? { nil }
 
-    static let bottomTabs: [RootTab] = [.discover, .playlists, .library, .profile, .search]
+    static let bottomTabs: [RootTab] = [.discover, .library, .profile, .search]
 }
 private struct SidebarPlaylistGroup: Identifiable {
     let id: String
@@ -449,11 +449,6 @@ struct RootView: View {
                 nativeTabLabel(.discover)
             }
 
-            Tab(value: .playlists) {
-                PlaylistSquareView()
-            } label: {
-                nativeTabLabel(.playlists)
-            }
 
             Tab(value: .library) {
                 LibraryView()
@@ -467,13 +462,13 @@ struct RootView: View {
                 nativeTabLabel(.profile)
             }
 
-            Tab(value: .search, role: .search) {
+            Tab(value: .search) {
                 SearchView()
             } label: {
                 nativeTabLabel(.search)
             }
         }
-        .tint(Color.beansAmber)
+        .tint(Color.red)
         .tabBarMinimizeBehavior(isPadLandscape || player.currentSong == nil ? .never : .onScrollDown)
     }
 
@@ -488,13 +483,6 @@ struct RootView: View {
                 }
             }
 
-            if tabVisibility.playlists {
-                Tab(value: .playlists) {
-                    PlaylistSquareView()
-                } label: {
-                    nativeTabLabel(.playlists)
-                }
-            }
 
             if tabVisibility.library {
                 Tab(value: .library) {
@@ -513,14 +501,14 @@ struct RootView: View {
             }
 
             if tabVisibility.search {
-                Tab(value: .search, role: .search) {
+                Tab(value: .search) {
                     SearchView()
                 } label: {
                     nativeTabLabel(.search)
                 }
             }
         }
-        .tint(Color.beansAmber)
+        .tint(Color.red)
         .tabBarMinimizeBehavior(isPadLandscape || player.currentSong == nil ? .never : .onScrollDown)
     }
 
