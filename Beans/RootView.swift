@@ -27,7 +27,7 @@ enum RootTab: String, CaseIterable, Identifiable {
         case .playlists: return "square.grid.2x2.fill"
         case .library: return "music.note.list"
         case .profile: return "person.circle.fill"
-        case .search: return "magnifyingglass.circle.fill"
+        case .search: return "magnifyingglass"
         }
     }
 
@@ -462,14 +462,14 @@ struct RootView: View {
                 nativeTabLabel(.profile)
             }
 
-            Tab(value: .search) {
+            Tab(value: .search, role: .search) {
                 SearchView()
             } label: {
                 nativeTabLabel(.search)
             }
         }
         .tint(Color.red)
-        .tabBarMinimizeBehavior(isPadLandscape || player.currentSong == nil ? .never : .onScrollDown)
+        .tabBarMinimizeBehavior(isPadLandscape ? .never : .onScrollDown)
     }
 
     @available(iOS 26.0, *)
@@ -501,7 +501,7 @@ struct RootView: View {
             }
 
             if tabVisibility.search {
-                Tab(value: .search) {
+                Tab(value: .search, role: .search) {
                     SearchView()
                 } label: {
                     nativeTabLabel(.search)
@@ -509,7 +509,7 @@ struct RootView: View {
             }
         }
         .tint(Color.red)
-        .tabBarMinimizeBehavior(isPadLandscape || player.currentSong == nil ? .never : .onScrollDown)
+        .tabBarMinimizeBehavior(isPadLandscape ? .never : .onScrollDown)
     }
 
     private func nativeTabTitle(_ tab: RootTab) -> LocalizedStringKey {

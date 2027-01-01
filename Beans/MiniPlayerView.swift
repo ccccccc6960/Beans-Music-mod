@@ -118,7 +118,7 @@ struct MiniPlayerView: View {
             CoverImage(
                 url: player.currentSong?.coverURL,
                 song: player.currentSong,
-                size: presentation.isInline ? 28 : 32,
+                size: presentation.isInline ? 36 : 32,
                 cornerRadius: 7
             )
             .id(player.currentSong?.identityKey ?? "beans-mini-player-empty")
@@ -126,12 +126,12 @@ struct MiniPlayerView: View {
 
             VStack(alignment: .leading, spacing: presentation.isInline ? 2 : 3) {
                 Text(player.currentSong?.name ?? "")
-                    .font(.system(size: presentation.isInline ? 10 : 13, weight: .semibold))
+                    .font(.system(size: presentation.isInline ? 13 : 13, weight: .semibold))
                     .foregroundStyle(.primary)
                     .lineLimit(1)
 
-                Text(currentLyricLine?.text ?? player.currentSong?.artists ?? "")
-                    .font(.system(size: presentation.isInline ? 8 : 10))
+                Text(presentation.isInline ? (player.currentSong?.artists ?? "") : (currentLyricLine?.text ?? player.currentSong?.artists ?? ""))
+                    .font(.system(size: presentation.isInline ? 10 : 10))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.tail)
