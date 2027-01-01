@@ -296,7 +296,7 @@ struct DiscoverView: View {
             ArtistHomeSheet(artist: artist, embeddedInNavigation: true)
                 .environmentObject(player)
         case .qqTopList(let info):
-            QQTopListDetailView(topID: info.id, name: info.name)
+            QQTopListDetailView(topID: info.id, name: info.name, coverURL: info.coverURL, subtitle: info.subTitle)
                 .environmentObject(player)
                 .environmentObject(auth)
         case .kugouTopList(let info):
@@ -1924,6 +1924,264 @@ struct DiscoverView: View {
     }
 }
 
+
+// MARK: - 榜单沉浸详情（热歌榜等所有榜单共用，参照今日推荐沉浸 UI）
+
+struct BeansImmersiveChartView: View {
+    @EnvironmentObject private var player: PlayerManager
+    @Environment(\.dismiss) private var dismiss
+
+    let title: String
+    let platform: String
+    let coverURL: URL?
+    let subtitle: String
+    let description: String
+    let tracks: [Song]
+    let loading: Bool
+    let errorMessage: String?
+    let onRefresh: () async -> Void
+    var searchPrompt: String = "搜索歌曲"
+    var metaOverride: String? = nil
+    var emptyText: String = "暂无歌曲"
+    var extraContent: AnyView? = nil
+
+    @State private var searchText = ""
+    @State private var isStarred = false
+    @State private var isRefreshing = false
+
+    private var filteredTracks: [Song] {
+        let kw = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !kw.isEmpty else { return tracks }
+        return tracks.filter {
+            $0.name.lowercased().contains(kw)
+                || $0.artists.lowercased().contains(kw)
+                || $0.album.lowercased().contains(kw)
+        }
+    }
+
+    private var metaText: String {
+        if let metaOverride { return metaOverride }
+        var parts = ["\(tracks.count) 首"]
+        let sub = subtitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !sub.isEmpty { parts.append(sub) }
+        return parts.joined(separator: " · ")
+    }
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            Color(red: 0.13, green: 0.08, blue: 0.05).ignoresSafeArea()
+            if loading && tracks.isEmpty {
+                VStack(spacing: 16) {
+                    ProgressView().tint(.white)
+                    Text("加载中…").foregroundStyle(.white.opacity(0.8))
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if let errorMessage, tracks.isEmpty {
+                VStack(spacing: 16) {
+                    Text(errorMessage)
+                        .foregroundStyle(.white.opacity(0.85))
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 32)
+                    Button("重试") { Task { await refresh() } }
+                        .foregroundStyle(.black)
+                        .padding(.horizontal, 28).padding(.vertical, 12)
+                        .background(Capsule().fill(Color.white))
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ScrollView(showsIndicators: false) {
+                    LazyVStack(spacing: 0) {
+                        hero
+                        controls
+                        descriptionView
+                        searchRow
+                        songList
+                        if let extraContent { extraContent }
+                        Color.clear.frame(height: 130)
+                    }
+                }
+                .refreshable { await refresh() }
+                .ignoresSafeArea(edges: .top)
+            }
+            backButton
+        }
+        .navigationBarBackButtonHidden(true)
+        .toolbar(.hidden, for: .navigationBar)
+    }
+
+    private func refresh() async {
+        guard !isRefreshing else { return }
+        isRefreshing = true
+        await onRefresh()
+        isRefreshing = false
+    }
+
+    private var backButton: some View {
+        Button { dismiss() } label: {
+            Image(systemName: "chevron.left")
+                .font(.system(size: 20, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 52, height: 52)
+                .background(Circle().fill(Color.black.opacity(0.35)))
+        }
+        .padding(.leading, 18)
+        .padding(.top, 8)
+        .accessibilityLabel(Text("返回"))
+    }
+
+    private var hero: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .bottom) {
+                CoverImage(url: coverURL ?? tracks.first?.coverURL,
+                           song: coverURL == nil ? tracks.first : nil,
+                           size: geo.size.width, aspectRatio: 1, cornerRadius: 0)
+                    .frame(width: geo.size.width, height: geo.size.width * 1.18)
+                    .clipped()
+                LinearGradient(colors: [.clear, Color(red: 0.13, green: 0.08, blue: 0.05).opacity(0.55), Color(red: 0.13, green: 0.08, blue: 0.05)],
+                               startPoint: .center, endPoint: .bottom)
+                VStack(spacing: 7) {
+                    Text(title)
+                        .font(BeansFont.appFont(34, .bold))
+                        .foregroundStyle(.white)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.center)
+                    Text(platform)
+                        .font(BeansFont.appFont(20, .medium))
+                        .foregroundStyle(.white.opacity(0.92))
+                    Text(metaText)
+                        .font(BeansFont.appFont(15))
+                        .foregroundStyle(.white.opacity(0.75))
+                }
+                .padding(.horizontal, 24)
+                .padding(.bottom, 26)
+            }
+        }
+        .frame(height: UIScreen.main.bounds.width * 1.18)
+    }
+
+    private var controls: some View {
+        HStack(spacing: 18) {
+            circleButton("arrow.right") {
+                guard !filteredTracks.isEmpty else { return }
+                BeansHaptics.tap()
+                player.play(songs: filteredTracks, startAt: Int.random(in: 0..<filteredTracks.count))
+            }
+            Button {
+                guard !filteredTracks.isEmpty else { return }
+                BeansHaptics.tap()
+                player.play(songs: filteredTracks, startAt: 0)
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "play.fill")
+                    Text("播放").font(BeansFont.appFont(19, .semibold))
+                }
+                .foregroundStyle(.black)
+                .frame(width: 168, height: 58)
+                .background(Capsule().fill(Color.white))
+            }
+            circleButton(isRefreshing ? "arrow.triangle.2.circlepath" : "arrow.down") {
+                Task { await refresh() }
+            }
+        }
+        .padding(.top, 6)
+        .padding(.bottom, 22)
+    }
+
+    private func circleButton(_ icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.system(size: 20, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 58, height: 58)
+                .background(Circle().fill(Color.white.opacity(0.14)))
+        }
+    }
+
+    private var descriptionView: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            if !description.isEmpty {
+                Text(description)
+                    .font(BeansFont.appFont(16))
+                    .foregroundStyle(.white.opacity(0.82))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            Divider().overlay(Color.white.opacity(0.18))
+        }
+        .padding(.horizontal, 20)
+    }
+
+    private var searchRow: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "magnifyingglass")
+                .foregroundStyle(.white.opacity(0.85))
+            TextField("", text: $searchText, prompt: Text(searchPrompt).foregroundColor(.white.opacity(0.65)))
+                .foregroundStyle(.white)
+                .tint(.white)
+                .autocorrectionDisabled()
+            if !searchText.isEmpty {
+                Button { searchText = "" } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(.white.opacity(0.6))
+                }
+            }
+            Button { isStarred.toggle() } label: {
+                Image(systemName: isStarred ? "star.fill" : "star")
+                    .font(.system(size: 24))
+                    .foregroundStyle(isStarred ? Color.yellow : .white)
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 20)
+    }
+
+    private var songList: some View {
+        LazyVStack(spacing: 0) {
+            ForEach(Array(filteredTracks.enumerated()), id: \.element.identityKey) { index, song in
+                Button {
+                    BeansHaptics.tap()
+                    player.play(songs: filteredTracks, startAt: index)
+                } label: {
+                    HStack(spacing: 14) {
+                        CoverImage(url: song.coverURL, song: song, size: 56, cornerRadius: 8)
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack(spacing: 7) {
+                                Text(song.name)
+                                    .font(BeansFont.appFont(17, .medium))
+                                    .foregroundStyle(.white)
+                                    .lineLimit(1)
+                                if song.isVIP {
+                                    Text("VIP")
+                                        .font(BeansFont.appFont(10, .bold))
+                                        .foregroundStyle(.white)
+                                        .padding(.horizontal, 6).padding(.vertical, 2)
+                                        .background(Capsule().fill(Color(red: 0.93, green: 0.25, blue: 0.22)))
+                                }
+                            }
+                            Text(song.artists.isEmpty ? song.album : song.artists)
+                                .font(BeansFont.appFont(14))
+                                .foregroundStyle(.white.opacity(0.62))
+                                .lineLimit(1)
+                        }
+                        Spacer()
+                        Text(song.formattedDuration)
+                            .font(BeansFont.appFont(14, .regular, .monospaced))
+                            .foregroundStyle(.white.opacity(0.62))
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 11)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                Divider().overlay(Color.white.opacity(0.12)).padding(.leading, 90)
+            }
+            if filteredTracks.isEmpty {
+                Text(tracks.isEmpty ? emptyText : "没有找到匹配的歌曲")
+                    .foregroundStyle(.white.opacity(0.65))
+                    .padding(.vertical, 40)
+            }
+        }
+    }
+}
+
 // MARK: - QQ 峰尖榜详情
 
 struct QQTopListDetailView: View {
@@ -1933,74 +2191,25 @@ struct QQTopListDetailView: View {
 
     let topID: Int
     let name: String
+    var coverURL: URL? = nil
+    var subtitle: String = ""
     @State private var tracks: [Song] = []
     @State private var loading = true
     @State private var errorMessage: String?
-    @State private var searchText = ""
-
-    init(topID: Int, name: String) {
-        self.topID = topID
-        self.name = name
-    }
 
     var body: some View {
-        let _ = theme.accent
-        ZStack {
-                GlassBackdrop(customColor: theme.backgroundSyncAll ? theme.customBackground : nil)
-                Group {
-                if loading {
-                    BeansDetailSongsLoadingState(coverSize: 88, rowCount: 10, showsRank: false)
-                } else if let errorMessage {
-                    ErrorStateView(message: errorMessage) {
-                        Task { await load() }
-                    }
-                } else {
-                    List {
-                        Section {
-                            HStack(spacing: 12) {
-                                GlassButton(title: "播放全部", systemName: "play.fill", prominent: true) {
-                                    guard !filteredTracks.isEmpty else { return }
-                                    BeansHaptics.tap()
-                                    player.play(songs: filteredTracks, startAt: 0)
-                                }
-                                GlassButton(title: "随机播放", systemName: "shuffle", forceLiquid: true) {
-                                    guard !filteredTracks.isEmpty else { return }
-                                    BeansHaptics.tap()
-                                    player.play(songs: filteredTracks, startAt: Int.random(in: 0..<filteredTracks.count))
-                                }
-                            }
-                            .listRowBackground(Color.clear)
-                            .padding(.vertical, 8)
-                        }
-                        Section {
-                            ForEach(Array(filteredTracks.enumerated()), id: \.element.identityKey) { index, song in
-                                SongCell(song: song, glassRow: true) {
-                                    player.play(songs: filteredTracks, startAt: index)
-                                }
-                                .listRowBackground(Color.clear)
-                                .listRowSeparator(.hidden)
-                            }
-                        }
-                    }
-                    .beansScrollContentBackgroundHidden()
-                    .listStyle(.plain)
-                }
-            }
-            }
-            .navigationTitle(beansChartName(name))
-            .navigationBarTitleDisplayMode(.inline)
-            .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: beansLocalized("搜索榜单歌曲", "Search chart songs"))
+        BeansImmersiveChartView(
+            title: beansChartName(name),
+            platform: "QQ音乐",
+            coverURL: coverURL,
+            subtitle: beansChartSubtitle(subtitle),
+            description: "QQ音乐官方排行榜。",
+            tracks: tracks,
+            loading: loading,
+            errorMessage: errorMessage,
+            onRefresh: { await load() }
+        )
         .task { await load() }
-    }
-
-    private var filteredTracks: [Song] {
-        let kw = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !kw.isEmpty else { return tracks }
-        return tracks.filter { song in
-            song.name.lowercased().contains(kw)
-                || song.artists.lowercased().contains(kw)
-                || song.album.lowercased().contains(kw)
-        }
     }
 
     @MainActor
@@ -2053,63 +2262,20 @@ struct QQPlaylistSongsSheet: View {
     @State private var searchText = ""
 
     var body: some View {
-        let _ = theme.accent
-        ZStack {
-                GlassBackdrop(customColor: theme.backgroundSyncAll ? theme.customBackground : nil)
-                Group {
-                if loading {
-                    BeansDetailSongsLoadingState(coverSize: 88, rowCount: 10, showsRank: false)
-                } else if let errorMessage {
-                    ErrorStateView(message: errorMessage) {
-                        Task { await load() }
-                    }
-                } else {
-                    List {
-                        Section {
-                            HStack(spacing: 12) {
-                                GlassButton(title: "播放全部", systemName: "play.fill", prominent: true) {
-                                    guard !filteredTracks.isEmpty else { return }
-                                    BeansHaptics.tap()
-                                    player.play(songs: filteredTracks, startAt: 0)
-                                }
-                                GlassButton(title: "随机播放", systemName: "shuffle", forceLiquid: true) {
-                                    guard !filteredTracks.isEmpty else { return }
-                                    BeansHaptics.tap()
-                                    player.play(songs: filteredTracks, startAt: Int.random(in: 0..<filteredTracks.count))
-                                }
-                            }
-                            .listRowBackground(Color.clear)
-                            .padding(.vertical, 8)
-                        }
-                        Section {
-                            ForEach(Array(filteredTracks.enumerated()), id: \.element.identityKey) { index, song in
-                                SongCell(song: song, glassRow: true) {
-                                    player.play(songs: filteredTracks, startAt: index)
-                                }
-                                .listRowBackground(Color.clear)
-                                .listRowSeparator(.hidden)
-                            }
-                        }
-                    }
-                    .beansScrollContentBackgroundHidden()
-                    .listStyle(.plain)
-                }
-            }
-            }
-            .navigationTitle(playlist.name)
-            .navigationBarTitleDisplayMode(.inline)
-            .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: beansLocalized("搜索歌单内歌曲", "Search playlist songs"))
+        BeansImmersiveChartView(
+            title: playlist.name,
+            platform: playlist.creatorName.isEmpty ? "QQ音乐" : playlist.creatorName,
+            coverURL: playlist.coverURL,
+            subtitle: playlist.playCount > 0 ? "\(playlist.playCount) 次播放" : "",
+            description: playlist.playlistDescription,
+            tracks: tracks,
+            loading: loading,
+            errorMessage: errorMessage,
+            onRefresh: { await load() },
+            searchPrompt: "搜索歌单内歌曲",
+            emptyText: "该歌单暂无歌曲"
+        )
         .task { await load() }
-    }
-
-    private var filteredTracks: [Song] {
-        let kw = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !kw.isEmpty else { return tracks }
-        return tracks.filter { song in
-            song.name.lowercased().contains(kw)
-                || song.artists.lowercased().contains(kw)
-                || song.album.lowercased().contains(kw)
-        }
     }
 
     @MainActor
@@ -2132,6 +2298,7 @@ struct DailySongsSheet: View {
     @EnvironmentObject private var player: PlayerManager
     @EnvironmentObject private var auth: AuthStore
     @EnvironmentObject private var theme: ThemeStore
+    @Environment(\.dismiss) private var dismiss
 
     let songs: [Song]
     let source: SearchProvider
@@ -2140,6 +2307,7 @@ struct DailySongsSheet: View {
     @State private var displayedSongs: [Song]
     @State private var isRefreshing = false
     @State private var refreshError: String?
+    @State private var isStarred = false
 
     init(songs: [Song], source: SearchProvider, onRefreshed: (([Song]) -> Void)? = nil) {
         self.songs = songs
@@ -2148,73 +2316,196 @@ struct DailySongsSheet: View {
         _displayedSongs = State(initialValue: songs)
     }
 
+    private var heroSong: Song? { displayedSongs.first }
+
     var body: some View {
-        let _ = theme.accent
-        ZStack {
-                GlassBackdrop(customColor: theme.backgroundSyncAll ? theme.customBackground : nil)
-                Group {
-                if displayedSongs.isEmpty {
-                    EmptyStateView(icon: "sparkles", text: "今日推荐加载中，请稍后重试")
-                } else {
-                    List {
-                    if let refreshError {
-                        Text(refreshError)
-                            .font(BeansFont.appFont(12, .medium))
-                            .foregroundStyle(.red)
-                            .listRowBackground(Color.clear)
+        ZStack(alignment: .topLeading) {
+            Color(red: 0.13, green: 0.08, blue: 0.05).ignoresSafeArea()
+            if displayedSongs.isEmpty {
+                EmptyStateView(icon: "sparkles", text: "今日推荐加载中，请稍后重试")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ScrollView(showsIndicators: false) {
+                    LazyVStack(spacing: 0) {
+                        hero
+                        controls
+                        description
+                        searchRow
+                        songList
+                        Color.clear.frame(height: 130)
                     }
-                    Section {
-                        HStack(spacing: 12) {
-                            GlassButton(title: "播放全部", systemName: "play.fill", prominent: true) {
-                                guard !filteredSongs.isEmpty else { return }
-                                BeansHaptics.tap()
-                                player.play(songs: filteredSongs, startAt: 0)
+                }
+                .refreshable { await refreshDailySongs() }
+                .ignoresSafeArea(edges: .top)
+            }
+            backButton
+        }
+        .navigationBarBackButtonHidden(true)
+        .toolbar(.hidden, for: .navigationBar)
+        .task { await refreshDailySongs() }
+    }
+
+    private var backButton: some View {
+        Button { dismiss() } label: {
+            Image(systemName: "chevron.left")
+                .font(.system(size: 20, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 52, height: 52)
+                .background(Circle().fill(Color.black.opacity(0.35)))
+        }
+        .padding(.leading, 18)
+        .padding(.top, 8)
+        .accessibilityLabel(Text("返回"))
+    }
+
+    private var hero: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .bottom) {
+                if let heroSong {
+                    CoverImage(url: heroSong.coverURL, song: heroSong, size: geo.size.width, aspectRatio: 1, cornerRadius: 0)
+                        .frame(width: geo.size.width, height: geo.size.width * 1.18)
+                        .clipped()
+                }
+                LinearGradient(colors: [.clear, Color(red: 0.13, green: 0.08, blue: 0.05).opacity(0.55), Color(red: 0.13, green: 0.08, blue: 0.05)],
+                               startPoint: .center, endPoint: .bottom)
+                VStack(spacing: 7) {
+                    Text("今日推荐")
+                        .font(BeansFont.appFont(34, .bold))
+                        .foregroundStyle(.white)
+                    Text(source.rawValue)
+                        .font(BeansFont.appFont(20, .medium))
+                        .foregroundStyle(.white.opacity(0.92))
+                    Text("\(displayedSongs.count) 首")
+                        .font(BeansFont.appFont(15))
+                        .foregroundStyle(.white.opacity(0.75))
+                }
+                .padding(.bottom, 26)
+            }
+        }
+        .frame(height: UIScreen.main.bounds.width * 1.18)
+    }
+
+    private var controls: some View {
+        HStack(spacing: 18) {
+            circleButton("arrow.right") {
+                guard !filteredSongs.isEmpty else { return }
+                BeansHaptics.tap()
+                player.play(songs: filteredSongs, startAt: Int.random(in: 0..<filteredSongs.count))
+            }
+            Button {
+                guard !filteredSongs.isEmpty else { return }
+                BeansHaptics.tap()
+                player.play(songs: filteredSongs, startAt: 0)
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "play.fill")
+                    Text("播放").font(BeansFont.appFont(19, .semibold))
+                }
+                .foregroundStyle(.black)
+                .frame(width: 168, height: 58)
+                .background(Capsule().fill(Color.white))
+            }
+            circleButton(isRefreshing ? "arrow.triangle.2.circlepath" : "arrow.down") {
+                Task { await refreshDailySongs() }
+            }
+        }
+        .padding(.top, 6)
+        .padding(.bottom, 22)
+    }
+
+    private func circleButton(_ icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.system(size: 20, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 58, height: 58)
+                .background(Circle().fill(Color.white.opacity(0.14)))
+        }
+    }
+
+    private var description: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            if let refreshError {
+                Text(refreshError).font(BeansFont.appFont(13)).foregroundStyle(.red)
+            }
+            Text("根据你的听歌偏好，每天为你整理一组推荐歌曲。")
+                .font(BeansFont.appFont(16))
+                .foregroundStyle(.white.opacity(0.82))
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Divider().overlay(Color.white.opacity(0.18))
+        }
+        .padding(.horizontal, 20)
+    }
+
+    private var searchRow: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "magnifyingglass")
+                .foregroundStyle(.white.opacity(0.85))
+            TextField("", text: $searchText, prompt: Text("搜索歌曲").foregroundColor(.white.opacity(0.65)))
+                .foregroundStyle(.white)
+                .tint(.white)
+                .autocorrectionDisabled()
+            if !searchText.isEmpty {
+                Button { searchText = "" } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(.white.opacity(0.6))
+                }
+            }
+            Button { isStarred.toggle() } label: {
+                Image(systemName: isStarred ? "star.fill" : "star")
+                    .font(.system(size: 24))
+                    .foregroundStyle(isStarred ? Color.yellow : .white)
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 20)
+    }
+
+    private var songList: some View {
+        LazyVStack(spacing: 0) {
+            ForEach(Array(filteredSongs.enumerated()), id: \.element.identityKey) { index, song in
+                Button {
+                    BeansHaptics.tap()
+                    player.play(songs: filteredSongs, startAt: index)
+                } label: {
+                    HStack(spacing: 14) {
+                        CoverImage(url: song.coverURL, song: song, size: 56, cornerRadius: 8)
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack(spacing: 7) {
+                                Text(song.name)
+                                    .font(BeansFont.appFont(17, .medium))
+                                    .foregroundStyle(.white)
+                                    .lineLimit(1)
+                                if song.isVIP {
+                                    Text("VIP")
+                                        .font(BeansFont.appFont(10, .bold))
+                                        .foregroundStyle(.white)
+                                        .padding(.horizontal, 6).padding(.vertical, 2)
+                                        .background(Capsule().fill(Color(red: 0.93, green: 0.25, blue: 0.22)))
+                                }
                             }
-                            GlassButton(title: "随机播放", systemName: "shuffle", forceLiquid: true) {
-                                guard !filteredSongs.isEmpty else { return }
-                                BeansHaptics.tap()
-                                player.play(songs: filteredSongs, startAt: Int.random(in: 0..<filteredSongs.count))
-                            }
+                            Text(song.artists.isEmpty ? song.album : song.artists)
+                                .font(BeansFont.appFont(14))
+                                .foregroundStyle(.white.opacity(0.62))
+                                .lineLimit(1)
                         }
-                        .listRowBackground(Color.clear)
-                        .padding(.vertical, 8)
+                        Spacer()
+                        Text(song.formattedDuration)
+                            .font(BeansFont.appFont(14, .regular, .monospaced))
+                            .foregroundStyle(.white.opacity(0.62))
                     }
-                    Section {
-                        ForEach(Array(filteredSongs.enumerated()), id: \.element.identityKey) { index, song in
-                            SongCell(song: song, glassRow: true) {
-                                BeansHaptics.tap()
-                                player.play(songs: filteredSongs, startAt: index)
-                            }
-                            .listRowBackground(Color.clear)
-                            .listRowSeparator(.hidden)
-                        }
-                    }
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 11)
+                    .contentShape(Rectangle())
                 }
-                .beansScrollContentBackgroundHidden()
-                .listStyle(.plain)
-                .refreshable {
-                    await refreshDailySongs()
-                }
-                }
+                .buttonStyle(.plain)
+                Divider().overlay(Color.white.opacity(0.12)).padding(.leading, 90)
             }
+            if filteredSongs.isEmpty {
+                Text("没有找到匹配的歌曲")
+                    .foregroundStyle(.white.opacity(0.65))
+                    .padding(.vertical, 40)
             }
-            .navigationTitle("今日推荐")
-            .navigationBarTitleDisplayMode(.inline)
-            .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: beansLocalized("搜索每日推荐", "Search daily recommendations"))
-            .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button {
-                        Task { await refreshDailySongs() }
-                    } label: {
-                        Image(systemName: isRefreshing ? "arrow.triangle.2.circlepath" : "arrow.clockwise")
-                    }
-                    .disabled(isRefreshing)
-                    .accessibilityLabel(Text("刷新每日推荐"))
-                }
-            }
-            .task {
-                await refreshDailySongs()
-            }
+        }
     }
 
     private var filteredSongs: [Song] {
@@ -2233,7 +2524,6 @@ struct DailySongsSheet: View {
         isRefreshing = true
         refreshError = nil
         defer { isRefreshing = false }
-
         do {
             let refreshed: [Song]
             switch source {
@@ -2286,97 +2576,24 @@ struct TopListDetailView: View {
     @State private var tracks: [Song] = []
     @State private var loading = true
     @State private var errorMessage: String?
-    @State private var searchText = ""
 
     init(topList: TopList) {
         self.topList = topList
     }
 
     var body: some View {
-        let _ = theme.accent
-        ZStack {
-                GlassBackdrop(customColor: theme.backgroundSyncAll ? theme.customBackground : nil)
-                Group {
-                if loading {
-                    BeansDetailSongsLoadingState(coverSize: 88, rowCount: 10, showsRank: false)
-                } else if let errorMessage {
-                    ErrorStateView(message: errorMessage) {
-                        Task { await load() }
-                    }
-                } else {
-                    List {
-                        header
-                        Section {
-                            HStack(spacing: 12) {
-                                GlassButton(title: "播放全部", systemName: "play.fill", prominent: true) {
-                                    guard !filteredTracks.isEmpty else { return }
-                                    BeansHaptics.tap()
-                                    player.play(songs: filteredTracks, startAt: 0)
-                                }
-                                GlassButton(title: "随机播放", systemName: "shuffle", forceLiquid: true) {
-                                    guard !filteredTracks.isEmpty else { return }
-                                    BeansHaptics.tap()
-                                    player.play(songs: filteredTracks, startAt: Int.random(in: 0..<filteredTracks.count))
-                                }
-                            }
-                            .listRowBackground(Color.clear)
-                            .padding(.vertical, 8)
-                        }
-                        Section {
-                            ForEach(Array(filteredTracks.enumerated()), id: \.element.identityKey) { index, song in
-                                SongCell(song: song, glassRow: true) {
-                                    player.play(songs: filteredTracks, startAt: index)
-                                }
-                                .listRowBackground(Color.clear)
-                                .listRowSeparator(.hidden)
-                            }
-                        }
-                    }
-                    .beansScrollContentBackgroundHidden()
-                    .listStyle(.plain)
-                }
-            }
-            }
-            .navigationTitle(beansChartName(topList.name))
-            .navigationBarTitleDisplayMode(.inline)
-            .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: beansLocalized("搜索榜单歌曲", "Search chart songs"))
+        BeansImmersiveChartView(
+            title: beansChartName(topList.name),
+            platform: "网易云音乐",
+            coverURL: topList.coverURL,
+            subtitle: beansChartSubtitle(topList.updateFrequency),
+            description: "网易云音乐官方排行榜。",
+            tracks: tracks,
+            loading: loading,
+            errorMessage: errorMessage,
+            onRefresh: { await load() }
+        )
         .task { await load() }
-    }
-
-    private var header: some View {
-        HStack(spacing: 14) {
-            CoverImage(url: topList.coverURL, size: 88, cornerRadius: 6)
-            VStack(alignment: .leading, spacing: 6) {
-                Text(beansChartName(topList.name))
-                    .font(BeansFont.appFont(18, .bold))
-                    .foregroundStyle(Color.beansLabel)
-                Text(beansChartSubtitle(topList.updateFrequency))
-                    .font(BeansFont.appFont(12))
-                    .foregroundStyle(Color.beansComment)
-                Text(beansSongCountText(tracks.count))
-                    .font(BeansFont.appFont(12))
-                    .foregroundStyle(Color.beansComment)
-            }
-            Spacer()
-        }
-        .padding(14)
-        .background {
-            BeansGlass(shape: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        }
-        .beansCardShadow(radius: 8, y: 3)
-        .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
-        .listRowBackground(Color.clear)
-        .listRowSeparator(.hidden)
-    }
-
-    private var filteredTracks: [Song] {
-        let kw = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !kw.isEmpty else { return tracks }
-        return tracks.filter { song in
-            song.name.lowercased().contains(kw)
-                || song.artists.lowercased().contains(kw)
-                || song.album.lowercased().contains(kw)
-        }
     }
 
     @MainActor
@@ -2426,102 +2643,24 @@ struct KugouTopListDetailView: View {
     @State private var tracks: [Song] = []
     @State private var loading = true
     @State private var errorMessage: String?
-    @State private var searchText = ""
 
     init(topList: KugouTopInfo) {
         self.topList = topList
     }
 
     var body: some View {
-        let _ = theme.accent
-        ZStack {
-                GlassBackdrop(customColor: theme.backgroundSyncAll ? theme.customBackground : nil)
-                Group {
-                if loading {
-                    BeansDetailSongsLoadingState(coverSize: 88, rowCount: 10, showsRank: false)
-                } else if let errorMessage {
-                    ErrorStateView(message: errorMessage) {
-                        Task { await load() }
-                    }
-                } else if tracks.isEmpty {
-                    EmptyStateView(icon: "music.note.list", text: beansLocalized("该排行榜暂无歌曲", "This chart has no songs yet"))
-                } else {
-                    List {
-                        header
-                        Section {
-                            HStack(spacing: 12) {
-                                GlassButton(title: "播放全部", systemName: "play.fill", prominent: true) {
-                                    guard !filteredTracks.isEmpty else { return }
-                                    BeansHaptics.tap()
-                                    player.play(songs: filteredTracks, startAt: 0)
-                                }
-                                GlassButton(title: "随机播放", systemName: "shuffle", forceLiquid: true) {
-                                    guard !filteredTracks.isEmpty else { return }
-                                    BeansHaptics.tap()
-                                    player.play(songs: filteredTracks, startAt: Int.random(in: 0..<filteredTracks.count))
-                                }
-                            }
-                            .listRowBackground(Color.clear)
-                            .padding(.vertical, 8)
-                        }
-                        Section {
-                            ForEach(Array(filteredTracks.enumerated()), id: \.element.identityKey) { index, song in
-                                SongCell(song: song, glassRow: true) {
-                                    player.play(songs: filteredTracks, startAt: index)
-                                }
-                                .listRowBackground(Color.clear)
-                                .listRowSeparator(.hidden)
-                            }
-                        }
-                    }
-                    .beansScrollContentBackgroundHidden()
-                    .listStyle(.plain)
-                }
-            }
-            }
-            .navigationTitle(beansChartName(topList.name))
-            .navigationBarTitleDisplayMode(.inline)
-            .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: beansLocalized("搜索榜单歌曲", "Search chart songs"))
+        BeansImmersiveChartView(
+            title: beansChartName(topList.name),
+            platform: "酷狗音乐",
+            coverURL: topList.coverURL,
+            subtitle: beansChartSubtitle(topList.updateFrequency),
+            description: "酷狗音乐官方排行榜。",
+            tracks: tracks,
+            loading: loading,
+            errorMessage: errorMessage,
+            onRefresh: { await load() }
+        )
         .task { await load() }
-    }
-
-    private var header: some View {
-        HStack(spacing: 14) {
-            CoverImage(url: topList.coverURL, size: 88, cornerRadius: 6)
-            VStack(alignment: .leading, spacing: 6) {
-                Text(beansChartName(topList.name))
-                    .font(BeansFont.appFont(18, .bold))
-                    .foregroundStyle(Color.beansLabel)
-                    .lineLimit(2)
-                if !topList.updateFrequency.isEmpty {
-                    Text(beansChartSubtitle(topList.updateFrequency))
-                        .font(BeansFont.appFont(12))
-                        .foregroundStyle(Color.beansComment)
-                }
-                Text(beansSongCountText(tracks.count))
-                    .font(BeansFont.appFont(12))
-                    .foregroundStyle(Color.beansComment)
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(14)
-        .background {
-            BeansGlass(shape: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        }
-        .beansCardShadow(radius: 8, y: 3)
-        .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
-        .listRowBackground(Color.clear)
-        .listRowSeparator(.hidden)
-    }
-
-    private var filteredTracks: [Song] {
-        let kw = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !kw.isEmpty else { return tracks }
-        return tracks.filter { song in
-            song.name.lowercased().contains(kw)
-                || song.artists.lowercased().contains(kw)
-                || song.album.lowercased().contains(kw)
-        }
     }
 
     @MainActor

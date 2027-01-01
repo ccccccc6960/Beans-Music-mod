@@ -69,42 +69,21 @@ struct ArtistHomeSheet: View {
 
     @ViewBuilder
     private var artistPage: some View {
-        ZStack {
-            // 歌手页沿用主页壁纸，不受“同步到全部页面”开关影响。
-            GlassBackdrop(customColor: theme.customBackground, homeMode: true)
-            Group {
-                if loading {
-                    artistLoadingState
-                } else if let errorMessage {
-                    ErrorStateView(message: errorMessage) {
-                        Task { await load() }
-                    }
-                } else {
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 14) {
-                            artistHeader
-                            hotSongsSection
-                            albumsSection
-                        }
-                        .padding(.top, 6)
-                        .padding(.bottom, 16)
-                    }
-                    .beansScrollIndicatorsHidden()
-                }
-            }
-        }
-        .navigationTitle("歌手主页")
-        .navigationBarTitleDisplayMode(.inline)
-        .searchable(
-            text: $searchText,
-            placement: .navigationBarDrawer(displayMode: .always),
-            prompt: beansLocalized("搜索歌手歌曲", "Search artist songs")
+        BeansImmersiveChartView(
+            title: artist?.name ?? artistName,
+            platform: "歌手",
+            coverURL: artist?.coverURL ?? hotSongs.first?.coverURL,
+            subtitle: "",
+            description: "",
+            tracks: hotSongs,
+            loading: loading,
+            errorMessage: errorMessage,
+            onRefresh: { await load() },
+            searchPrompt: "搜索歌手歌曲",
+            metaOverride: "热门歌曲 \(hotSongs.count) 首 · 专辑 \(albums.count) 张",
+            emptyText: "暂无歌曲",
+            extraContent: albums.isEmpty ? nil : AnyView(albumsSection.padding(.top, 28))
         )
-        .toolbar {
-            ToolbarItem(placement: .confirmationAction) {
-                Button("完成") { dismiss() }
-            }
-        }
     }
 
     private var artistHeader: some View {
@@ -278,8 +257,8 @@ struct ArtistHomeSheet: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text(title)
                     .font(BeansFont.appFont(17, .bold))
-                    .foregroundStyle(Color.beansLabel)
-                    .padding(.horizontal, 16)
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 20)
 
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 124), spacing: 10)], spacing: 12) {
                     ForEach(albums) { album in
@@ -291,18 +270,18 @@ struct ArtistHomeSheet: View {
                                     .frame(maxWidth: .infinity)
                                 Text(album.name)
                                     .font(BeansFont.appFont(12, .medium))
-                                    .foregroundStyle(Color.beansLabel)
+                                    .foregroundStyle(.white)
                                     .lineLimit(2)
                                     .multilineTextAlignment(.leading)
                                 if let count = album.trackCount {
                                     Text(beansSongCountText(count))
                                         .font(BeansFont.appFont(10))
-                                        .foregroundStyle(Color.beansComment)
+                                        .foregroundStyle(.white.opacity(0.62))
                                 }
                             }
                             .padding(7)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .background { BeansSurface(shape: RoundedRectangle(cornerRadius: 16, style: .continuous)) }
+                            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.white.opacity(0.08)))
                         }
                         .buttonStyle(.plain)
                     }

@@ -42,39 +42,37 @@ struct PlaylistView: View {
     }
 
     var body: some View {
-        let _ = theme.accent
-        ZStack {
-                GlassBackdrop(customColor: theme.backgroundSyncAll ? theme.customBackground : nil)
-                Group {
-                if loading {
-                    BeansDetailSongsLoadingState(coverSize: 96, rowCount: 10)
-                } else if let errorMessage {
-                    ErrorStateView(message: errorMessage) {
-                        Task { await load(force: true) }
-                    }
-                } else {
-                    List {
-                        header
-                            .listRowBackground(Color.clear)
-                            .listRowSeparator(.hidden)
-                        Section {
-                            ForEach(Array(displayedTracks.enumerated()), id: \.element.identityKey) { index, song in
-                                SongCell(song: song, glassRow: true, playbackContext: displayedTracks, playbackIndex: index) {
-                                    player.play(songs: displayedTracks, startAt: index)
-                                }
-                                .listRowBackground(Color.clear)
-                                .listRowSeparator(.hidden)
-                            }
-                        }
-                    }
-                    .beansScrollContentBackgroundHidden()
-                    .listStyle(.plain)
+        BeansImmersiveChartView(
+            title: playlist.name,
+            platform: playlist.creatorName.isEmpty ? "歌单" : playlist.creatorName,
+            coverURL: playlist.coverURL,
+            subtitle: playlist.playCount > 0 ? "\(formatPlaylistPlayCount(playlist.playCount)) 次播放" : "",
+            description: playlist.playlistDescription,
+            tracks: displayedTracks,
+            loading: loading,
+            errorMessage: errorMessage,
+            onRefresh: { await load(force: true) },
+            searchPrompt: "搜索歌单内歌曲",
+            emptyText: "该歌单暂无歌曲",
+            extraContent: hideSortButton ? nil : AnyView(sortRow)
+        )
+        .task { await load() }
+    }
+
+    private var sortRow: some View {
+        HStack {
+            Text("排序").font(BeansFont.appFont(15, .semibold)).foregroundStyle(.white)
+            Spacer()
+            Picker("排序", selection: $sortMode) {
+                ForEach(PlaylistSortMode.allCases) { mode in
+                    Text(LocalizedStringKey(mode.rawValue)).tag(mode)
                 }
             }
-            }
-            .navigationTitle(playlist.name)
-            .navigationBarTitleDisplayMode(.inline)
-        .task { await load() }
+            .pickerStyle(.segmented)
+            .frame(width: 220)
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 28)
     }
 
     private var header: some View {

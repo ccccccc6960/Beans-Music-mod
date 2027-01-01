@@ -1770,106 +1770,65 @@ struct AlbumDetailView: View {
 
     @ViewBuilder
     private var albumPage: some View {
-        ZStack {
-            GlassBackdrop(customColor: theme.backgroundSyncAll ? theme.customBackground : nil)
-            if isLoading {
-                albumDetailLoadingState
-            } else if let errorMessage {
-                ErrorStateView(message: errorMessage) { Task { await load() } }
+        BeansImmersiveChartView(
+            title: album.name,
+            platform: album.artistName.isEmpty ? "专辑" : album.artistName,
+            coverURL: album.coverURL,
+            subtitle: "",
+            description: "",
+            tracks: tracks,
+            loading: isLoading,
+            errorMessage: errorMessage,
+            onRefresh: { await load() },
+            searchPrompt: "搜索专辑歌曲",
+            emptyText: "未找到专辑歌曲",
+            extraContent: otherAlbums.isEmpty && !isLoadingOtherAlbums ? nil : AnyView(otherAlbumsSection)
+        )
+    }
+
+    private var otherAlbumsSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("该歌手的其他专辑")
+                .font(BeansFont.appFont(19, .bold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 20)
+            if isLoadingOtherAlbums && otherAlbums.isEmpty {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 124), spacing: 10)], spacing: 12) {
+                    ForEach(0..<4, id: \.self) { _ in BeansShimmerSkeleton(cornerRadius: 12).frame(height: 132) }
+                }
+                .padding(.horizontal, 10)
             } else {
-                List {
-                    VStack(alignment: .leading, spacing: 12) {
-                        HStack(spacing: 14) {
-                            CoverImage(url: album.coverURL, size: 92, cornerRadius: 16)
-                            VStack(alignment: .leading, spacing: 5) {
-                                Text(album.name)
-                                    .font(BeansFont.appFont(19, .bold))
-                                    .foregroundStyle(Color.beansLabel)
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 124), spacing: 10)], spacing: 12) {
+                    ForEach(otherAlbums) { item in
+                        Button {
+                            BeansHaptics.tap()
+                            selectedOtherAlbum = item
+                        } label: {
+                            VStack(alignment: .leading, spacing: 6) {
+                                CoverImage(url: item.coverURL, size: 112, cornerRadius: 12)
+                                    .frame(maxWidth: .infinity)
+                                Text(item.name)
+                                    .font(BeansFont.appFont(12, .medium))
+                                    .foregroundStyle(.white)
                                     .lineLimit(2)
-                                Text(album.artistName.isEmpty ? "未知歌手" : album.artistName)
-                                    .font(BeansFont.appFont(13))
-                                    .foregroundStyle(Color.beansComment)
-                                Text(beansSongCountText(tracks.count))
-                                    .font(BeansFont.appFont(12))
-                                    .foregroundStyle(Color.beansComment)
-                            }
-                            Spacer(minLength: 0)
-                        }
-                        if !tracks.isEmpty {
-                            HStack(spacing: 10) {
-                                GlassButton(title: "播放全部", systemName: "play.fill", prominent: true) {
-                                    player.play(songs: tracks, startAt: 0)
+                                    .multilineTextAlignment(.leading)
+                                if let count = item.trackCount {
+                                    Text(beansSongCountText(count))
+                                        .font(BeansFont.appFont(10))
+                                        .foregroundStyle(.white.opacity(0.62))
                                 }
                             }
+                            .padding(7)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.white.opacity(0.08)))
                         }
-                    }
-                    .padding(.vertical, 10)
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
-
-                    ForEach(Array(tracks.enumerated()), id: \.element.identityKey) { index, song in
-                        SongCell(song: song, glassRow: true, playbackContext: tracks, playbackIndex: index) {
-                            player.play(songs: tracks, startAt: index)
-                        }
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
-                    }
-
-                    if isLoadingOtherAlbums && otherAlbums.isEmpty {
-                        Section {
-                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 124), spacing: 10)], spacing: 12) {
-                                ForEach(0..<4, id: \.self) { _ in BeansShimmerSkeleton(cornerRadius: 12).frame(height: 132) }
-                            }
-                        } header: { Text("该歌手的其他专辑").font(BeansFont.appFont(17, .bold)).textCase(nil) }
-                    }
-                    if !otherAlbums.isEmpty {
-                        Section {
-                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 124), spacing: 10)], spacing: 12) {
-                                ForEach(otherAlbums) { item in
-                                    Button {
-                                        BeansHaptics.tap()
-                                        selectedOtherAlbum = item
-                                    } label: {
-                                        VStack(alignment: .leading, spacing: 6) {
-                                            CoverImage(url: item.coverURL, size: 112, cornerRadius: 12)
-                                                .frame(maxWidth: .infinity)
-                                            Text(item.name)
-                                                .font(BeansFont.appFont(12, .medium))
-                                                .foregroundStyle(Color.beansLabel)
-                                                .lineLimit(2)
-                                                .multilineTextAlignment(.leading)
-                                            if let count = item.trackCount {
-                                                Text(beansSongCountText(count))
-                                                    .font(BeansFont.appFont(10))
-                                                    .foregroundStyle(Color.beansComment)
-                                            }
-                                        }
-                                        .padding(7)
-                                        .frame(maxWidth: .infinity, alignment: .leading)
-                                        .background { BeansSurface(shape: RoundedRectangle(cornerRadius: 16, style: .continuous)) }
-                                    }
-                                    .buttonStyle(.plain)
-                                }
-                            }
-                            .padding(.horizontal, 10)
-                            .listRowBackground(Color.clear)
-                            .listRowSeparator(.hidden)
-                        } header: {
-                            Text("该歌手的其他专辑")
-                                .font(BeansFont.appFont(17, .bold))
-                                .foregroundStyle(Color.beansLabel)
-                                .textCase(nil)
-                        }
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
+                        .buttonStyle(.plain)
                     }
                 }
-                .listStyle(.plain)
-                .beansScrollContentBackgroundHidden()
+                .padding(.horizontal, 10)
             }
         }
-        .navigationTitle(album.name)
-        .navigationBarTitleDisplayMode(.inline)
+        .padding(.top, 28)
     }
 
     private func load() async {
