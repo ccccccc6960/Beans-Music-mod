@@ -71,6 +71,7 @@ struct BeansApp: App {
             }
             .onAppear {
                 BeansCarPlayCoordinator.shared.configure(player: player)
+                KugouDailyVIPManager.shared.runIfNeeded()
             }
             .task {
                 // 先让系统完成首帧，再恢复仅影响已安装用户的数据与媒体偏好。
@@ -82,6 +83,7 @@ struct BeansApp: App {
             }
             .onChange(of: scenePhase) { phase in
                 guard phase == .active else { return }
+                KugouDailyVIPManager.shared.runIfNeeded()
             }
         }
     }

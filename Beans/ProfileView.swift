@@ -950,6 +950,8 @@ struct SettingsView: View {
     @ObservedObject private var platformPrefs = PlatformPreferenceStore.shared
     @ObservedObject private var qqAuth = QQMusicAuth.shared
     @ObservedObject private var kugouAuth = KugouMusicAuth.shared
+    @ObservedObject private var kugouDailyVIP = KugouDailyVIPManager.shared
+    @AppStorage(KugouDailyVIPManager.enabledKey) private var kugouDailyVIPEnabled = true
 
     @State private var appearanceExpanded = false
     @State private var appearanceDetailsExpanded = true
@@ -1457,7 +1459,7 @@ struct SettingsView: View {
     }
 
     private var showAccountSettings: Bool {
-        settingsMatches("账号 登录 网易云 QQ 酷狗")
+        settingsMatches("账号 登录 网易云 QQ 酷狗 签到 VIP 会员 自动领取")
     }
 
     private var settingsSearchField: some View {
@@ -1522,6 +1524,8 @@ struct SettingsView: View {
                 settingsGroupHeader("账号与平台")
                 SettingsCatalogGroup {
                     if showAccountSettings { accountSection }
+                    if showAccountSettings { catalogDivider }
+                    if showAccountSettings { kugouDailyVIPSection }
                     if showAccountSettings && showPlatformSettings { catalogDivider }
                     if showPlatformSettings { platformSection }
                 }
@@ -1809,6 +1813,53 @@ struct SettingsView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(GlassPressButtonStyle(scale: 0.98))
+    }
+
+    private var kugouDailyVIPSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Toggle(isOn: Binding(
+                get: { kugouDailyVIPEnabled },
+                set: { enabled in
+                    kugouDailyVIPEnabled = enabled
+                    kugouDailyVIP.setEnabled(enabled)
+                }
+            )) {
+                HStack(spacing: 12) {
+                    Image(systemName: "calendar.badge.checkmark")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(Color.beansAmber)
+                        .frame(width: 30)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("酷狗每日自动签到")
+                            .font(BeansFont.appFont(15, .semibold))
+                            .foregroundStyle(Color.beansLabel)
+                        Text(kugouAuth.isLoggedIn ? kugouDailyVIP.statusText : "登录酷狗后自动领取 VIP")
+                            .font(BeansFont.appFont(12))
+                            .foregroundStyle(Color.beansComment)
+                            .lineLimit(2)
+                    }
+                }
+            }
+            .toggleStyle(.switch)
+            .tint(Color.beansAmber)
+
+            HStack(spacing: 12) {
+                Text("广告奖励 \(kugouDailyVIP.adClaimCount)/8")
+                    .font(BeansFont.appFont(12))
+                    .foregroundStyle(Color.beansComment)
+                Spacer()
+                Button(kugouDailyVIP.isRunning ? "签到中…" : "立即签到") {
+                    BeansHaptics.tap()
+                    kugouDailyVIP.runNow()
+                }
+                .font(BeansFont.appFont(13, .semibold))
+                .foregroundStyle(Color.beansAmber)
+                .disabled(!kugouAuth.isLoggedIn || kugouDailyVIP.isRunning)
+            }
+            .padding(.leading, 42)
+        }
+        .padding(.horizontal, 4)
+        .padding(.vertical, 14)
     }
 
     /// 校验扩展名并安装字体（asCopy 返回的 URL 已在沙盒内，可直接读取）

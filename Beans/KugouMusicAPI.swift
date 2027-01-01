@@ -111,6 +111,101 @@ final class KugouMusicAPI {
         return .success(nick.isEmpty ? "酷狗音乐用户 \(userId)" : nick)
     }
 
+    struct KugouVIPClaimResult {
+        let status: Int
+        let code: Int
+        let message: String
+        let awardHours: Int
+
+        var isSuccess: Bool { status == 1 || code == 0 && status != 0 }
+        var isAlreadyClaimed: Bool { [130012, 131001].contains(code) }
+        var isExhausted: Bool { code == 30002 }
+
+        func displayMessage(fallback: String) -> String {
+            if !message.isEmpty { return message }
+            if code != 0 { return "\(fallback)（\(code)）" }
+            return fallback
+        }
+    }
+
+    struct KugouVIPDetail {
+        let isVIP: Bool
+        let endTime: String
+    }
+
+    /// 酷狗概念版每日畅听 VIP。Beans 登录已使用概念版 appid=3116，
+    /// 因此可直接复用现有 userid/token/mid/dfid。
+    func claimKugouDailyVIP(day: String) async throws -> KugouVIPClaimResult {
+        let auth = KugouMusicAuth.shared
+        guard auth.isLoggedIn else { throw NetEaseError.unknown("请先登录酷狗音乐") }
+        auth.prepareDevice()
+        let response = try await gatewayRequest(
+            "/youth/v1/recharge/receive_vip_listen_song",
+            method: "POST",
+            params: ["source_id": "90139", "receive_day": day],
+            headers: ["Content-Type": "application/x-www-form-urlencoded"]
+        )
+        return Self.vipClaimResult(response.json)
+    }
+
+    /// 领取畅听 VIP 后升级为概念会员。
+    func upgradeKugouDailyVIP() async throws -> KugouVIPClaimResult {
+        let auth = KugouMusicAuth.shared
+        guard auth.isLoggedIn else { throw NetEaseError.unknown("请先登录酷狗音乐") }
+        auth.prepareDevice()
+        let response = try await gatewayRequest(
+            "/youth/v1/listen_song/upgrade_vip_reward",
+            method: "POST",
+            params: ["kugouid": auth.userId, "ad_type": "1"]
+        )
+        return Self.vipClaimResult(response.json)
+    }
+
+    /// 广告奖励：每天最多 8 次，每次通常增加 3 小时。
+    func claimKugouAdVIP() async throws -> KugouVIPClaimResult {
+        let auth = KugouMusicAuth.shared
+        guard auth.isLoggedIn else { throw NetEaseError.unknown("请先登录酷狗音乐") }
+        auth.prepareDevice()
+        let end = Int64(Date().timeIntervalSince1970 * 1000)
+        let response = try await gatewayRequest(
+            "/youth/v1/ad/play_report",
+            method: "POST",
+            data: [
+                "ad_id": 12_307_537_187,
+                "play_end": end,
+                "play_start": end - 30_000,
+            ],
+            headers: ["Content-Type": "application/json"]
+        )
+        return Self.vipClaimResult(response.json)
+    }
+
+    func kugouVIPDetail() async throws -> KugouVIPDetail {
+        let auth = KugouMusicAuth.shared
+        guard auth.isLoggedIn else { throw NetEaseError.unknown("请先登录酷狗音乐") }
+        auth.prepareDevice()
+        let response = try await gatewayRequest(
+            "/v1/get_union_vip",
+            baseURL: "https://kugouvip.kugou.com",
+            params: ["busi_type": "concept"]
+        )
+        let endTime = Self.deepString(
+            response.json,
+            names: ["vip_end_time", "end_time", "expire_time", "vip_expire_time"]
+        )
+        let vipType = Self.deepInt(response.json, names: ["vip_type", "vipType", "viptype", "is_vip", "isvip"])
+        return KugouVIPDetail(isVIP: vipType > 0 || !endTime.isEmpty, endTime: endTime)
+    }
+
+    private static func vipClaimResult(_ json: [String: Any]) -> KugouVIPClaimResult {
+        KugouVIPClaimResult(
+            status: deepInt(json, names: ["status"]),
+            code: deepInt(json, names: ["error_code", "errcode", "code"]),
+            message: deepString(json, names: ["error_msg", "error_message", "msg", "message"]),
+            awardHours: deepInt(json, names: ["award_vip_hour", "award_hour", "vip_hour"])
+        )
+    }
+
     func userPlaylists() async throws -> [Playlist] {
         let auth = KugouMusicAuth.shared
         guard auth.isLoggedIn else { return [] }
