@@ -184,28 +184,6 @@ struct BeansUnifiedSearchField: View {
             )
             .frame(height: 32)
             .frame(maxWidth: .infinity)
-            ZStack {
-                ProgressView()
-                    .controlSize(.small)
-                    .tint(Color.beansAmber)
-                    .opacity(isSearching ? 1 : 0)
-            }
-            .frame(width: 20, height: 22)
-            .animation(nil, value: isSearching)
-            ZStack {
-                Button {
-                    text = ""
-                    onClear()
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 15))
-                        .foregroundStyle(Color.beansComment.opacity(0.85))
-                }
-                .buttonStyle(.plain)
-                .opacity(text.isEmpty ? 0 : 1)
-                .disabled(text.isEmpty)
-            }
-            .frame(width: 20, height: 22)
         }
         .padding(.horizontal, 15)
         .frame(maxWidth: .infinity)
@@ -292,7 +270,8 @@ struct SearchView: View {
         BeansNavigationStack {
             if #available(iOS 26, *) {
                 pageContent
-                    .navigationTitle(keyword.isEmpty ? "搜索" : keyword)
+                    .navigationTitle("")
+                    .navigationBarTitleDisplayMode(.inline)
             } else {
                 pageContent
             }
@@ -406,15 +385,14 @@ struct SearchView: View {
             }
             TabBarAppearanceConfigurator()
             ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    HStack(spacing: 10) {
-                        searchField
-                        BeansProfileShortcutButton {
-                            showProfile = true
-                        }
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.top, 8)
+                VStack(alignment: .leading, spacing: 18) {
+                    Text("搜索")
+                        .font(BeansFont.appFont(34, .bold))
+                        .foregroundStyle(Color.beansLabel)
+                        .padding(.horizontal, 20)
+                        .padding(.top, 12)
+                    searchField
+                        .padding(.horizontal, 16)
                     contentArea
                 }
                 .frame(maxWidth: .infinity, alignment: .top)
@@ -454,12 +432,9 @@ struct SearchView: View {
     private var legacyHeaderTitle: some View {
         HStack {
             Text("搜索")
-                .font(BeansFont.appFont(32, .bold))
+                .font(BeansFont.appFont(34, .bold))
                 .foregroundStyle(Color.beansLabel)
             Spacer(minLength: 0)
-            BeansProfileShortcutButton {
-                showProfile = true
-            }
         }
     }
 
@@ -635,11 +610,11 @@ struct SearchView: View {
         VStack(alignment: .leading, spacing: 18) {
             VStack(spacing: 12) {
                 Image(systemName: "magnifyingglass")
-                    .font(.system(size: 48, weight: .light))
+                    .font(.system(size: 56, weight: .light))
                     .foregroundStyle(Color.beansComment.opacity(0.72))
-                    .padding(.top, 44)
+                    .padding(.top, 56)
                 Text("搜索歌曲、歌手、专辑或歌单")
-                    .font(BeansFont.appFont(18, .semibold))
+                    .font(BeansFont.appFont(19, .semibold))
                     .foregroundStyle(Color.beansLabel)
                 Text("使用搜索框开始，聚合搜索也可以切换到单个平台。")
                     .font(BeansFont.appFont(13))
@@ -724,7 +699,7 @@ struct SearchView: View {
     }
 
     private var hotSearchColumns: [GridItem] {
-        [GridItem(.adaptive(minimum: usesTabletHotSearchLayout ? 160 : 140), spacing: 10)]
+        [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
     }
 
     private var historySearchColumns: [GridItem] {
@@ -746,8 +721,8 @@ struct SearchView: View {
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(.horizontal, 12)
-            .frame(minHeight: 44)
+            .padding(.horizontal, 16)
+            .frame(minHeight: 52)
             .background { BeansGlass(shape: Capsule(), forceLiquid: true) }
         }
         .buttonStyle(.plain)
@@ -756,8 +731,8 @@ struct SearchView: View {
     private var hotSearchLoadingState: some View {
         LazyVGrid(columns: hotSearchColumns, alignment: .leading, spacing: 10) {
                 ForEach(0..<6, id: \.self) { _ in
-                BeansShimmerSkeleton(cornerRadius: 22)
-                    .frame(maxWidth: .infinity, minHeight: 44)
+                BeansShimmerSkeleton(cornerRadius: 26)
+                    .frame(maxWidth: .infinity, minHeight: 52)
             }
         }
     }
