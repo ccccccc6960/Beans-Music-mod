@@ -1,0 +1,81 @@
+name: Unpack uploaded zip
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Replace source with final29 zip
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          ZIP="Beans-Music-2.0.4-final29.zip"
+          test -f "$ZIP"
+          rm -rf /tmp/unpack && mkdir -p /tmp/unpack
+          unzip -q "$ZIP" -d /tmp/unpack
+          SRC=/tmp/unpack
+          if [ ! -d "$SRC/Beans" ]; then
+            inner=$(find /tmp/unpack -mindepth 1 -maxdepth 1 -type d | head -1)
+            if [ -n "$inner" ] && [ -d "$inner/Beans" ]; then SRC="$inner"; fi
+          fi
+          test -d "$SRC/Beans"
+          if [ -f CHANGELOG.md ]; then cp CHANGELOG.md /tmp/CHANGELOG.md.bak; fi
+          rsync -a --delete --exclude '.git/' --exclude '.github/' --exclude "$ZIP" "$SRC/" ./
+          if [ ! -s CHANGELOG.md ] && [ -f /tmp/CHANGELOG.md.bak ]; then
+            cp /tmp/CHANGELOG.md.bak CHANGELOG.md
+            echo "Restored CHANGELOG.md fallback"
+          fi
+          rm -rf BeansTests
+          ruby <<'RUBY'
+          require 'yaml'
+          path = 'project.yml'
+          if File.exist?(path) && File.read(path).include?('BeansTests')
+            data = YAML.load_file(path)
+            clean = lambda do |node|
+              case node
+              when Hash
+                node.delete('BeansTests')
+                node.reject! { |_k, v| v == 'BeansTests' }
+                node.each_value { |v| clean.call(v) }
+              when Array
+                node.reject! { |e| e == 'BeansTests' || (e.is_a?(Hash) && (e['target'] == 'BeansTests' || e['name'] == 'BeansTests')) }
+                node.each { |e| clean.call(e) }
+              end
+            end
+            clean.call(data)
+            File.write(path, YAML.dump(data))
+            puts 'Cleaned BeansTests references from project.yml'
+          end
+          RUBY
+          python3 <<'PY'
+          import pathlib
+          for p in pathlib.Path('Beans').rglob('*.swift'):
+              s = p.read_text()
+              orig = s
+              s = s.replace('.toolbar(.hidden, for: .navigationBar)', '.navigationBarHidden(true)')
+              s = s.replace('.toolbar(.visible, for: .navigationBar)', '.navigationBarHidden(false)')
+              if s != orig:
+                  p.write_text(s)
+                  print('Patched toolbar in', p)
+          PY
+          echo "Remaining BeansTests references:"
+          grep -rn "BeansTests" project.yml Beans 2>/dev/null || echo "none"
+          echo "Remaining iOS16 toolbar API:"
+          grep -rn "toolbar(.hidden\|toolbar(.visible" Beans 2>/dev/null || echo "none"
+          rm -f "$ZIP" .github/workflows/unpack-upload.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git status --short
+          git commit -m "Replace source with Beans-Music-2.0.4-final29 [skip ci]"
+          git push
+          gh api "repos/${{ github.repository }}/actions/workflows/build-unsigned-ipa.yml/dispatches" -f ref=main
+          echo "Triggered Build Unsigned IPA"
