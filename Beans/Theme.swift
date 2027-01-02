@@ -443,10 +443,20 @@ final class ThemeStore: ObservableObject {
             UserDefaults.standard.set(legacyImage, forKey: backgroundImageDarkKey)
         }
         wallpaperPaths = UserDefaults.standard.stringArray(forKey: wallpaperListKey) ?? []
-        let savedUIStyle = UserDefaults.standard.string(forKey: uiStyleKey) ?? ""
+        // 全局 UI 样式默认改为「默认液态」。旧版默认写入的是 Apple 简洁，
+        // 已安装用户做一次性迁移到默认液态；迁移后用户手动改回会保留。
+        let uiStyleLiquidDefaultMigratedKey = "beans.uiStyle.liquidDefaultMigrated.v1"
+        var savedUIStyle = UserDefaults.standard.string(forKey: uiStyleKey) ?? ""
+        if !UserDefaults.standard.bool(forKey: uiStyleLiquidDefaultMigratedKey) {
+            if savedUIStyle.isEmpty || savedUIStyle == BeansUIStyle.nativeClean.rawValue {
+                savedUIStyle = BeansUIStyle.liquid.rawValue
+                UserDefaults.standard.set(savedUIStyle, forKey: uiStyleKey)
+            }
+            UserDefaults.standard.set(true, forKey: uiStyleLiquidDefaultMigratedKey)
+        }
         if savedUIStyle.isEmpty {
-            UserDefaults.standard.set(BeansUIStyle.nativeClean.rawValue, forKey: uiStyleKey)
-            uiStyle = .nativeClean
+            UserDefaults.standard.set(BeansUIStyle.liquid.rawValue, forKey: uiStyleKey)
+            uiStyle = .liquid
         } else {
             uiStyle = savedUIStyle == "outline" ? .clear : (BeansUIStyle(rawValue: savedUIStyle) ?? .liquid)
         }

@@ -21,7 +21,7 @@ struct BeansApp: App {
         HighRefreshKeeper.registerDefaults()
         HighRefreshKeeper.shared.configureFromDefaults()
         UserDefaults.standard.register(defaults: [
-            "beans.uiStyle": BeansUIStyle.nativeClean.rawValue,
+            "beans.uiStyle": BeansUIStyle.liquid.rawValue,
             "beans.coverPlayerStyle": BeansCoverPlayerStyle.appleMusic.rawValue,
             "beans.appleMusic.showVolume": false,
             "beans.homeHideUsername": true,
