@@ -23,7 +23,6 @@ jobs:
               assert old in t, f"NOT FOUND: {name}"
               print("patched:", name)
               return t.replace(old, new, 1)
-          # DiscoverView home: 新碟上架 -> 推荐歌单 (official per-platform data in personalized)
           p="Beans/DiscoverView.swift"; lines=load(p).split("\n")
           cases=[i for i,l in enumerate(lines) if l.strip()=='case "新碟上架":']
           print("case lines:", cases); assert len(cases)>=2
@@ -101,15 +100,16 @@ jobs:
               }
           '''
           t=rep(t, "    // MARK: - 新碟与歌手", swift + "\n    // MARK: - 新碟与歌手", "insert recommendedPlaylistsSection")
+          assert t.count(".frame(width: 140, height: 48)")>=2
+          t=t.replace(".frame(width: 140, height: 48)", ".frame(width: 172, height: 40)")
+          print("immersive capsule 172x40")
           save(p,t)
-          # SectionOrderStore
           p="Beans/SectionOrderStore.swift"; t=load(p)
           t=rep(t, 'homeDefaults = ["每日推荐", "排行榜", "新碟上架", "歌手"]', 'homeDefaults = ["每日推荐", "排行榜", "推荐歌单", "歌手"]', "homeDefaults")
           anchor="for item in defaults where !order.contains(item) { order.append(item) }"
           migration='if key == homeKey {\n            order = order.map { $0 == "新碟上架" ? "推荐歌单" : $0 }\n            var seenSections = Set<String>()\n            order = order.filter { seenSections.insert($0).inserted }\n        }\n        ' + anchor
           t=rep(t, anchor, migration, "section migration")
           save(p,t)
-          # PlaylistSquare 精选: smaller covers, remove 网易云/creator line
           p="Beans/PlaylistSquareView.swift"; t=load(p)
           t=rep(t, "GridItem(.adaptive(minimum: 150, maximum: 220), spacing: 16)", "GridItem(.adaptive(minimum: 132, maximum: 180), spacing: 14)", "square ipad smaller")
           t=rep(t, "return [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)]", "return [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]", "square 3 columns")
@@ -130,25 +130,21 @@ jobs:
           t=rep(t, ".aspectRatio(0.78, contentMode: .fit)", ".aspectRatio(0.84, contentMode: .fit)", "square aspect")
           t=t.replace(".opacity(playlist.trackCount > 0 || !playlist.creatorName.isEmpty ? 1 : 0)", ".opacity(playlist.trackCount > 0 || playlist.playCount > 0 ? 1 : 0)")
           save(p,t)
-          # QQ play count
           p="Beans/QQMusicAPI.swift"; t=load(p)
-          t=rep(t, 'trackCount: intValue(item, ["listennum", "listen_num", "playnum", "songnum"]),', 'trackCount: intValue(item, ["songnum", "song_num", "song_count", "trackCount"]),\n                playCount: intValue(item, ["listennum", "listen_num", "playnum", "play_num", "playCount", "listencnt"]),', "QQ hot playCount")
-          t,n=re.subn(r'trackCount: count,(\s+)creatorName: "QQ音乐"', r'trackCount: 0, playCount: count,\1creatorName: "QQ音乐"', t); print("QQ regex:",n)
-          t,n=re.subn(r'(trackCount: intValue\(item, \["songnum"\]\),)', r'\1\n                playCount: intValue(item, ["listennum", "listen_num", "playnum", "play_num", "playCount"]),', t); print("QQ fallback:",n)
+          t,n=re.subn(r'let count = integerValue\(item\["listennum"\].*', 'let playCount = integerValue(item["listennum"] ?? item["listen_num"] ?? item["playnum"] ?? item["playCount"])\n        let count = integerValue(item["songnum"] ?? item["song_cnt"] ?? item["song_count"] ?? item["total_song_num"])', t, count=1)
+          print("QQ hot count split:", n); assert n==1
+          t=rep(t, 'name: trimmedName, coverURL: pic, trackCount: count, source: .qq', 'name: trimmedName, coverURL: pic, trackCount: count, playCount: playCount, source: .qq', "QQ hot playCount")
+          t=rep(t, 'coverURL: Self.normalizedImageURL(groups[2]), trackCount: count, source: .qq', 'coverURL: Self.normalizedImageURL(groups[2]), trackCount: 0, playCount: count, source: .qq', "QQ regex playCount")
+          t=rep(t, 'trackCount: songNum, source: .qq', 'trackCount: songNum, playCount: Self.integerValue(item["listennum"] ?? item["listen_num"] ?? item["playnum"]), source: .qq', "QQ fallback playCount")
+          t=rep(t, 'trackCount: count, creatorName: creatorName,', 'trackCount: count, playCount: integerValue(item["listennum"] ?? item["listen_num"] ?? item["playnum"] ?? item["playCount"]), creatorName: creatorName,', "QQ diss playCount")
           save(p,t)
-          # Kugou play count
-          p="Beans/KugouMusicAPI.swift"; lines=load(p).split("\n"); out=[]; added=0
-          for i,line in enumerate(lines):
-              out.append(line)
-              if 'trackCount: intValue(item, ["songcount"' in line:
-                  nxt=lines[i+1] if i+1<len(lines) else ""
-                  if "playCount" not in nxt:
-                      indent=line[:len(line)-len(line.lstrip())]
-                      out.append(indent+'playCount: intValue(item, ["play_count", "playcount", "playCount", "play_num", "playnum", "listen_count", "listennum", "listen_num"]),')
-                      added+=1
-          print("Kugou insertions:",added)
-          save(p,"\n".join(out))
-          # Top scroll-edge frosted gradient (设置等页面)
+          p="Beans/KugouMusicAPI.swift"; t=load(p)
+          anchor='let creatorName = stringValue(raw, keys: ["username", "nickname", "creator", "author"])'
+          t=rep(t, anchor, 'let playCount = int(raw["play_count"] ?? raw["playcount"] ?? raw["playCount"] ?? raw["play_num"] ?? raw["listen_count"] ?? raw["listennum"] ?? raw["listen_num"])\n        ' + anchor, "Kugou playCount let")
+          t,n=re.subn(r'trackCount: count,(\s+)creatorName: creatorName,', r'trackCount: count, playCount: playCount,\1creatorName: creatorName,', t)
+          print("Kugou map playCount:", n); assert n>=1
+          t=rep(t, 'trackCount: Self.int(item["songcount"] ?? item["song_count"]), source: .kugou', 'trackCount: Self.int(item["songcount"] ?? item["song_count"]), playCount: Self.int(item["play_count"] ?? item["playcount"] ?? item["listen_count"] ?? item["listennum"]), source: .kugou', "Kugou fallback playCount")
+          save(p,t)
           p="Beans/Components.swift"; t=load(p)
           top='''
           // MARK: - 顶部滚动边缘磨砂渐变（scroll edge effect，iOS 15 兼容）
@@ -191,13 +187,12 @@ jobs:
                       out.append(indent+".beansTopScrollEdgeEffect()")
                       applied+=1
               save(str(f),"\n".join(out))
-          print("top edge applied:",applied); assert applied>=5, applied
-          p="Beans/QQMusicAPI.swift"; t=load(p); t,n=re.subn(r'let count = integerValue\(item\["listennum"\].*', 'let playCount = integerValue(item["listennum"] ?? item["listen_num"] ?? item["playnum"] ?? item["playCount"])
-        let count = integerValue(item["songnum"] ?? item["song_cnt"] ?? item["song_count"] ?? item["total_song_num"])', t, count=1); print("QQ hot count split:",n); assert n==1; t=rep(t,'name: trimmedName, coverURL: pic, trackCount: count, source: .qq','name: trimmedName, coverURL: pic, trackCount: count, playCount: playCount, source: .qq',"QQ hot playCount"); t=rep(t,'coverURL: Self.normalizedImageURL(groups[2]), trackCount: count, source: .qq','coverURL: Self.normalizedImageURL(groups[2]), trackCount: 0, playCount: count, source: .qq',"QQ regex playCount"); t=rep(t,'trackCount: songNum, source: .qq','trackCount: songNum, playCount: Self.integerValue(item["listennum"] ?? item["listen_num"] ?? item["playnum"]), source: .qq',"QQ fallback playCount"); t=rep(t,'trackCount: count, creatorName: creatorName,','trackCount: count, playCount: integerValue(item["listennum"] ?? item["listen_num"] ?? item["playnum"] ?? item["playCount"]), creatorName: creatorName,',"QQ diss playCount"); save(p,t); p="Beans/KugouMusicAPI.swift"; t=load(p); anchor='let creatorName = stringValue(raw, keys: ["username", "nickname", "creator", "author"])'; t=rep(t,anchor,'let playCount = int(raw["play_count"] ?? raw["playcount"] ?? raw["playCount"] ?? raw["play_num"] ?? raw["listen_count"] ?? raw["listennum"] ?? raw["listen_num"])
-        '+anchor,"Kugou playCount let"); t,n=re.subn(r'trackCount: count,(\s+)creatorName: creatorName,',r'trackCount: count, playCount: playCount,\1creatorName: creatorName,',t); print("Kugou map playCount:",n); assert n>=1; t=rep(t,'trackCount: Self.int(item["songcount"] ?? item["song_count"]), source: .kugou','trackCount: Self.int(item["songcount"] ?? item["song_count"]), playCount: Self.int(item["play_count"] ?? item["playcount"] ?? item["listen_count"] ?? item["listennum"]), source: .kugou',"Kugou fallback playCount"); save(p,t); p="Beans/DiscoverView.swift"; t=load(p); assert t.count(".frame(width: 140, height: 48)")>=2, t.count(".frame(width: 140, height: 48)"); t=t.replace(".frame(width: 140, height: 48)",".frame(width: 172, height: 40)"); save(p,t); print("immersive capsule 172x40")           print("ALL PATCHES OK")
+          print("top edge applied:", applied); assert applied>=5, applied
+          print("ALL PATCHES OK")
           PY
           grep -n "推荐歌单" Beans/DiscoverView.swift Beans/SectionOrderStore.swift | head -20
           grep -rn "beansTopScrollEdgeEffect" Beans/*.swift | head -20
+          grep -n "172, height: 40" Beans/DiscoverView.swift
           grep -n "sourceDisplayName(playlist" Beans/PlaylistSquareView.swift || echo "square source line removed"
           grep -n "BeansTests" project.yml || echo "project.yml clean of BeansTests"
           grep -n -A2 deploymentTarget project.yml || true
@@ -206,6 +201,6 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
           git status --short
-          git commit -m "Home official 推荐歌单; 精选 smaller; top scroll-edge frosted gradient [skip ci]"
+          git commit -m "Home official 推荐歌单; 精选 smaller; top frosted gradient; capsule 172x40 [skip ci]"
           git push
           gh workflow run build-unsigned-ipa.yml --ref main
