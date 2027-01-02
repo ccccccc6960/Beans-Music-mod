@@ -7,10 +7,7 @@ final class PlatformPreferenceStore: ObservableObject {
 
     private static let key = "beans.enabledPlatforms.v1"
     private static let orderKey = "beans.platformOrder.v1"
-    /// 酷我音乐上线迁移标记：老用户已保存的启用列表里没有酷我，
-    /// 首次升级时默认把酷我打开一次；之后用户手动隐藏不会再被打开。
-    private static let kuwoMigrationKey = "beans.enabledPlatforms.kuwoMigrated.v1"
-
+    // 默认值必须给：init 里先 normalize 再赋值会触发未初始化使用（构建 #24/#25 因此失败）。
     @Published private(set) var selectedRaw: Set<String> = []
     @Published var orderedRaw: [String] = []
 
@@ -22,22 +19,18 @@ final class PlatformPreferenceStore: ObservableObject {
     private init() {
         let defaults = UserDefaults.standard
         let saved = defaults.stringArray(forKey: Self.key) ?? []
-        var migratedKuwo = false
         if saved.isEmpty {
             selectedRaw = Set(SearchProvider.allCases.map(\.rawValue))
         } else {
+            // 已保存列表里若有已下线平台（如酷我），normalize 会清掉，不崩。
             selectedRaw = Set(saved.map(Self.migrateRawValue))
-            if !defaults.bool(forKey: Self.kuwoMigrationKey) {
-                selectedRaw.insert(SearchProvider.kuwo.rawValue)
-                migratedKuwo = true
-            }
         }
-        defaults.set(true, forKey: Self.kuwoMigrationKey)
         orderedRaw = defaults.stringArray(forKey: Self.orderKey)?
             .map(Self.migrateRawValue) ?? []
         normalize()
         normalizeOrder()
-        if migratedKuwo { save() }
+        save()
+        saveOrder()
     }
 
     var enabledSearchProviders: [SearchProvider] {
@@ -149,7 +142,6 @@ extension LibraryProvider {
         case .netease: return .netease
         case .qq: return .qq
         case .kugou: return .kugou
-        case .kuwo: return .kuwo
         }
     }
 }

@@ -160,3 +160,50 @@ enum PaletteExtractor {
         return RGBColor(r: best.r / n, g: best.g / n, b: best.b / n)
     }
 }
+// MARK: - 沉浸二级页背景（封面色自然延下来，不一律黑色）
+
+extension RGBColor {
+    /// 沉浸页背景上部色：保留封面色相，压暗到白字可读。
+    /// 低饱和（浅灰歌手图等）进一步去饱和成中性灰，不偏色。
+    var immersiveTopColor: Color {
+        let hsl = toHSL()
+        let s = hsl.s < 0.18 ? hsl.s * 0.5 : min(max(hsl.s, 0.28), 0.55)
+        return RGBColor.fromHSL(h: hsl.h, s: s, l: 0.24).color
+    }
+
+    /// 沉浸页背景下部色：同色相更深一档，仍带封面颜色，不是纯黑。
+    var immersiveBottomColor: Color {
+        let hsl = toHSL()
+        let s = hsl.s < 0.18 ? hsl.s * 0.5 : min(max(hsl.s, 0.28), 0.55)
+        return RGBColor.fromHSL(h: hsl.h, s: s, l: 0.13).color
+    }
+}
+
+/// 封面主色加载（带缓存）：先查封面内存缓存，没有再下载小图提取。
+enum BeansCoverToneLoader {
+    private final class ToneBox {
+        let tone: RGBColor
+        init(_ tone: RGBColor) { self.tone = tone }
+    }
+
+    private static let cache = NSCache<NSString, ToneBox>()
+
+    static func tone(for url: URL?) async -> RGBColor? {
+        guard let url else { return nil }
+        let key = url.absoluteString as NSString
+        if let cached = cache.object(forKey: key) { return cached.tone }
+        let image: UIImage?
+        if let memory = BeansCoverImageStore.memoryImage(for: url) {
+            image = memory
+        } else if url.isFileURL {
+            image = UIImage(contentsOfFile: url.path)
+        } else if let data = try? await URLSession.shared.data(from: url).0 {
+            image = UIImage(data: data)
+        } else {
+            image = nil
+        }
+        guard let image, let tone = PaletteExtractor.dominantColor(in: image) else { return nil }
+        cache.setObject(ToneBox(tone), forKey: key)
+        return tone
+    }
+}

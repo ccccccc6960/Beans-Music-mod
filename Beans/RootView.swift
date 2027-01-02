@@ -101,7 +101,6 @@ struct RootView: View {
     @EnvironmentObject private var auth: AuthStore
     @EnvironmentObject private var player: PlayerManager
     @EnvironmentObject private var favorites: FavoritesStore
-    @Environment(\.colorScheme) private var colorScheme
     @ObservedObject private var platformPrefs = PlatformPreferenceStore.shared
     @ObservedObject private var localLibrary = LocalLibraryStore.shared
     @ObservedObject private var tabBarMinimize = BeansTabBarMinimizeController.shared
@@ -219,21 +218,27 @@ struct RootView: View {
                     iPadSidebarRoot
                         .transition(.opacity.combined(with: .scale(scale: 0.985)))
                 } else if #available(iOS 26.0, *) {
-                    // 开源原生：系统 TabView 液态玻璃一体底栏 + tabViewBottomAccessory 播放条，
-                    // 收起/展开完全交给系统 tabBarMinimizeBehavior，不再自绘、不隐藏系统栏。
-                    nativeTabs(isPadLandscape: false)
-                        .modifier(
-                            MiniPlayerAccessoryModifier(
-                                isActive: player.currentSong != nil && !queueOverlayPresented,
-                                showPlayer: $showPlayer,
-                                selection: $selection,
-                                searchTabVisible: tabVisibility.search,
-                                clock: player.clock,
-                                colorScheme: colorScheme,
-                                transitionNamespace: nowPlayingTransition
-                            )
+                    // 系统 TabView 只管内容与 selection，系统 tabBar 隐藏；
+                    // 底栏用液态玻璃（glassEffect）自绘：展开一体胶囊，
+                    // 收起左圆 + 播放条 + 右圆搜索三块分开。系统栏做不到这个组合
+                    // （role:.search 展开会拆开、accessory 塞搜索圆会挤成一条），不要再试。
+                    ZStack(alignment: .bottom) {
+                        nativeTabs(isPadLandscape: false)
+                        BeansLiquidBottomBar(
+                            tabs: visibleTabs,
+                            selection: $selection,
+                            labelsVisible: tabLabelsVisible,
+                            iconStyle: tabIconStyle,
+                            searchTabVisible: tabVisibility.search,
+                            hasSong: player.currentSong != nil && !queueOverlayPresented,
+                            showPlayer: $showPlayer,
+                            transitionNamespace: nowPlayingTransition,
+                            onHomeLongPress: { showHomePlatformMenu = true }
                         )
-                        .transition(.opacity.combined(with: .scale(scale: 0.985)))
+                        .environmentObject(player)
+                        .environmentObject(player.clock)
+                    }
+                    .transition(.opacity.combined(with: .scale(scale: 0.985)))
                 } else {
                     legacyRootTabs
                         .transition(.opacity.combined(with: .scale(scale: 0.985)))
@@ -284,6 +289,10 @@ struct RootView: View {
         .onChange(of: selection) { _ in
             // 切页先展开底栏，避免上一页收起状态带到新页且滑不出来。
             tabBarMinimize.expand()
+        }
+        .onChange(of: player.currentSong?.id) { songID in
+            // 无歌时底栏不收起成空；新歌开始也先展开。
+            if songID == nil { tabBarMinimize.expand() }
         }
         .overlay(alignment: .bottom) {
             ToastView(center: ToastCenter.shared)
@@ -581,7 +590,7 @@ struct RootView: View {
             }
         }
         .tint(Color.red)
-        .tabBarMinimizeBehavior(isPadLandscape || player.currentSong == nil ? .never : .onScrollDown)
+        .toolbar(.hidden, for: .tabBar)
     }
 
     @available(iOS 26.0, *)
@@ -628,7 +637,7 @@ struct RootView: View {
             }
         }
         .tint(Color.red)
-        .tabBarMinimizeBehavior(isPadLandscape || player.currentSong == nil ? .never : .onScrollDown)
+        .toolbar(.hidden, for: .tabBar)
     }
 
     private func nativeTabTitle(_ tab: RootTab) -> LocalizedStringKey {
@@ -1239,97 +1248,205 @@ private struct ClearSheetBackground: ViewModifier {
     }
 }
 
+/// iOS 26 液态玻璃底栏（系统 tabBar 已隐藏，TabView 只管内容与 selection）。
+/// - 展开：上播放条（有歌时一整条）+ 下一体胶囊（主页/精选/歌单/我的/搜索同一胶囊，
+///   选中红色、未选黑色）。
+/// - 收起：左圆（当前页图标，点按展开）+ 中间播放条胶囊 + 右圆搜索，三块完全分开、
+///   间隔 12pt，封面不压左圆，搜索独立成圆。
+/// 两态在同一个 GlassEffectContainer 里，用 glassEffectID 让一体胶囊形变成左圆、
+/// 播放条保持同一块玻璃，自然过渡。材质是系统 glassEffect 液态玻璃，不是普通 material。
+/// 滚动方向由 BeansTabBarMinimizeController 驱动：上滑收起、下滑/回顶展开、切页先展开。
 @available(iOS 26.0, *)
-private struct MiniPlayerAccessoryModifier: ViewModifier {
-    let isActive: Bool
-    @Binding var showPlayer: Bool
+private struct BeansLiquidBottomBar: View {
+    let tabs: [RootTab]
     @Binding var selection: RootTab
+    let labelsVisible: Bool
+    let iconStyle: BeansTabIconStyle
     let searchTabVisible: Bool
-    let clock: PlaybackClock
-    let colorScheme: ColorScheme
-    let transitionNamespace: Namespace.ID
-
-    @ViewBuilder
-    func body(content: Content) -> some View {
-        if isActive {
-            content.tabViewBottomAccessory {
-                RootMiniPlayerAccessory(
-                    showPlayer: $showPlayer,
-                    selection: $selection,
-                    searchTabVisible: searchTabVisible,
-                    clock: clock,
-                    transitionNamespace: transitionNamespace
-                )
-                    .environment(\.colorScheme, colorScheme)
-            }
-        } else {
-            content
-        }
-    }
-
-}
-
-/// 根据系统 accessory 位置在展开和紧凑布局之间切换。
-/// 展开时搜索在一体胶囊里；系统收起（inline）时在播放条右侧露出独立搜索圆，
-/// 不用 Tab(role: .search)，避免展开时搜索被系统拆到胶囊外。
-@available(iOS 26.0, *)
-private struct RootMiniPlayerAccessory: View {
-    @Environment(\.tabViewBottomAccessoryPlacement) private var placement
+    let hasSong: Bool
     @Binding var showPlayer: Bool
-    @Binding var selection: RootTab
-    let searchTabVisible: Bool
-    let clock: PlaybackClock
     let transitionNamespace: Namespace.ID
+    var onHomeLongPress: (() -> Void)?
 
-    private var isInline: Bool {
-        placement.map { $0 == .inline } == true
-    }
+    @ObservedObject private var minimize = BeansTabBarMinimizeController.shared
+    @Environment(\.colorScheme) private var colorScheme
+    @Namespace private var glassNamespace
+    @Namespace private var selectionNamespace
 
-    /// 收起且不在搜索页、搜索 Tab 未被隐藏时才露右圆，避免和当前页重复。
-    private var showsSearchCircle: Bool {
-        isInline && searchTabVisible && selection != .search
-    }
+    /// 无歌时不收起（收起中间没有播放条会成空）。
+    private var isExpanded: Bool { minimize.isExpanded || !hasSong }
 
     var body: some View {
-        HStack(spacing: 8) {
-            MiniPlayerView(
-                showPlayer: $showPlayer,
-                presentation: isInline ? .inlineAccessory : .accessory,
-                transitionNamespace: transitionNamespace
-            )
-            .environmentObject(clock)
-            .frame(maxWidth: .infinity)
-            .layoutPriority(0)
-
-            if showsSearchCircle {
-                searchCircle
-                    .fixedSize()
-                    .layoutPriority(1)
-                    .transition(.scale(scale: 0.8).combined(with: .opacity))
+        GlassEffectContainer(spacing: 12) {
+            if isExpanded {
+                expandedBar
+            } else {
+                collapsedBar
             }
         }
-        .animation(.spring(response: 0.35, dampingFraction: 0.85), value: showsSearchCircle)
+        .frame(maxWidth: 620)
+        .padding(.horizontal, 12)
+        .padding(.bottom, 4)
+        .ignoresSafeArea(.keyboard, edges: .bottom)
+        .animation(.spring(response: 0.45, dampingFraction: 0.85), value: isExpanded)
+        .animation(.spring(response: 0.4, dampingFraction: 0.86), value: hasSong)
     }
 
-    private var searchCircle: some View {
-        Button {
-            BeansHaptics.tap()
-            selection = .search
+    // MARK: 展开态
+
+    private var expandedBar: some View {
+        VStack(spacing: 10) {
+            if hasSong {
+                playerPill(presentation: .accessory)
+            }
+            tabCapsule
+        }
+    }
+
+    private var tabCapsule: some View {
+        HStack(spacing: 0) {
+            ForEach(tabs) { tab in
+                tabItem(tab)
+            }
+        }
+        .padding(4)
+        .modifier(BeansLiquidSurface(shape: Capsule()))
+        .glassEffectID("beans.tabbar", in: glassNamespace)
+    }
+
+    private func tabItem(_ tab: RootTab) -> some View {
+        let isSelected = selection == tab
+        return Button {
+            guard selection != tab else { return }
+            BeansHaptics.select()
+            withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+                selection = tab
+            }
         } label: {
-            Image(systemName: "magnifyingglass")
-                .font(.system(size: 19, weight: .semibold))
-                .foregroundStyle(Color.primary)
-                .frame(width: 46, height: 46)
-                .background {
-                    BeansGlass(shape: Circle(), forceLiquid: true)
+            VStack(spacing: 3) {
+                if let assetName = tab.assetName(for: iconStyle) {
+                    Image(assetName)
+                        .resizable()
+                        .renderingMode(.template)
+                        .scaledToFit()
+                        .frame(width: 22, height: 22)
+                } else {
+                    Image(systemName: tab.icon(for: iconStyle))
+                        .font(.system(size: 22, weight: .semibold))
                 }
-                .overlay {
-                    Circle().strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
+                if labelsVisible {
+                    Text(LocalizedStringKey(tab.title))
+                        .font(.system(size: 10, weight: .semibold))
+                        .lineLimit(1)
                 }
+            }
+            .foregroundStyle(isSelected ? Color.red : Color.primary)
+            .frame(maxWidth: .infinity)
+            .frame(height: labelsVisible ? 52 : 44)
+            .background {
+                if isSelected {
+                    Capsule(style: .continuous)
+                        .fill(colorScheme == .dark
+                              ? Color.white.opacity(0.12)
+                              : Color.black.opacity(0.07))
+                        .matchedGeometryEffect(id: "beans.tabSelection", in: selectionNamespace)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .simultaneousGesture(
+            LongPressGesture(minimumDuration: 0.45).onEnded { _ in
+                guard tab == .discover else { return }
+                BeansHaptics.select()
+                onHomeLongPress?()
+            }
+        )
+        .accessibilityLabel(LocalizedStringKey(tab.title))
+        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+    }
+
+    // MARK: 收起态
+
+    private var collapsedBar: some View {
+        HStack(spacing: 12) {
+            circleButton(
+                icon: selection.icon(for: iconStyle),
+                tint: Color.red,
+                label: LocalizedStringKey(selection.title)
+            ) {
+                BeansHaptics.select()
+                withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) {
+                    minimize.expand()
+                }
+            }
+            .glassEffectID("beans.tabbar", in: glassNamespace)
+
+            playerPill(presentation: .inlineAccessory)
+
+            if searchTabVisible {
+                circleButton(
+                    icon: "magnifyingglass",
+                    tint: selection == .search ? Color.red : Color.primary,
+                    label: "搜索"
+                ) {
+                    BeansHaptics.select()
+                    withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) {
+                        selection = .search
+                        minimize.expand()
+                    }
+                }
+            }
+        }
+    }
+
+    private func circleButton(
+        icon: String,
+        tint: Color,
+        label: LocalizedStringKey,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.system(size: 22, weight: .semibold))
+                .foregroundStyle(tint)
+                .frame(width: 56, height: 56)
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(Text("搜索"))
+        .modifier(BeansLiquidSurface(shape: Circle()))
+        .accessibilityLabel(label)
+    }
+
+    /// 播放条：展开态一整条（封面/歌名/歌词/上一首/播放/下一首），
+    /// 收起态中间胶囊（封面/歌名/歌手/播放键），点按开播放器。
+    private func playerPill(presentation: MiniPlayerView.Presentation) -> some View {
+        MiniPlayerView(
+            showPlayer: $showPlayer,
+            presentation: presentation,
+            transitionNamespace: transitionNamespace
+        )
+        .frame(height: 56)
+        .modifier(BeansLiquidSurface(shape: Capsule()))
+        .glassEffectID("beans.player", in: glassNamespace)
+    }
+}
+
+/// 液态玻璃表面：系统 glassEffect；用户关掉液态玻璃时退回普通材质。
+@available(iOS 26.0, *)
+private struct BeansLiquidSurface<S: Shape>: ViewModifier {
+    let shape: S
+    @AppStorage("beans.disableLiquidGlass") private var disableLiquidGlass = false
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if disableLiquidGlass {
+            content
+                .background { shape.fill(.regularMaterial) }
+                .clipShape(shape)
+        } else {
+            content.glassEffect(.regular.interactive(), in: shape)
+        }
     }
 }
 
@@ -1643,8 +1760,10 @@ struct TabBarAppearanceConfigurator: UIViewControllerRepresentable {
         guard let tabBar = controller.tabBarController?.tabBar else { return }
         installHomeLongPress(on: tabBar, coordinator: coordinator)
         if #available(iOS 26, *) {
-            // 原生液态玻璃底栏：系统栏常显，材质/收起展开全交给系统。
-            tabBar.isHidden = false
+            // 系统 tabBar 隐藏，底栏由 RootView 的液态玻璃自绘栏接管
+            // （展开一体、收起左圆+播放条+右圆搜索，系统栏做不到）。
+            // iPad 横屏走侧边栏、没有 TabView，这里拿不到 tabBar 不受影响。
+            tabBar.isHidden = true
             return
         } else if hidesSystemTabBarOnLegacy {
             tabBar.isHidden = true

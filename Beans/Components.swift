@@ -727,41 +727,18 @@ struct BeansSheetModifier: ViewModifier {
 
 /// 底栏展开状态：true 时 RootView 自绘一体胶囊底栏，
 /// false 时收起为左圆（当前页）+播放条+右圆（搜索）。
-// MARK: - 顶部滚动边缘磨砂渐变（scroll edge effect，iOS 15 兼容）
+// MARK: - 顶部滚动边缘液态渐变（scroll edge effect）
+// 只用 iOS 26 原生 scroll edge effect：液态磨砂只在屏幕最顶上状态栏那一小段，
+// 往下自然渐变变清楚。不要再自绘 overlay 带子——旧做法糊成一条带子铺到内容区、还压时间。
+// 旧系统直接不用，避免厚磨砂带。
 struct BeansTopScrollEdgeModifier: ViewModifier {
-    /// 液态只留在屏幕最顶上一小段：状态栏区最浓，往下快速渐变变淡、内容越来越清楚，
-    /// 不往下铺一大片均匀磨砂带，也没有硬边。
     var fadeLength: CGFloat = 20
+    @ViewBuilder
     func body(content: Content) -> some View {
-        content.overlay(alignment: .top) {
-            GeometryReader { geo in
-                let topInset = geo.safeAreaInsets.top
-                let total = topInset + fadeLength
-                ZStack {
-                    Rectangle().fill(.ultraThinMaterial)
-                    LinearGradient(
-                        stops: [
-                            Gradient.Stop(color: Color.beansBackground.opacity(0.18), location: 0),
-                            Gradient.Stop(color: Color.beansBackground.opacity(0.08), location: 0.45),
-                            Gradient.Stop(color: Color.beansBackground.opacity(0), location: 0.85)
-                        ],
-                        startPoint: .top, endPoint: .bottom
-                    )
-                }
-                .frame(height: total)
-                .mask(
-                    LinearGradient(
-                        stops: [
-                            Gradient.Stop(color: .black, location: 0),
-                            Gradient.Stop(color: .black.opacity(0.55), location: 0.35),
-                            Gradient.Stop(color: .black.opacity(0.18), location: 0.62),
-                            Gradient.Stop(color: .clear, location: 0.88)
-                        ],
-                        startPoint: .top, endPoint: .bottom
-                    )
-                )
-            }
-            .allowsHitTesting(false)
+        if #available(iOS 26, *) {
+            content.scrollEdgeEffectStyle(.soft, for: .top)
+        } else {
+            content
         }
     }
 }
@@ -833,8 +810,8 @@ extension View {
     /// RootView 自绘底栏据此在一体展开与左圆+播放条+右圆搜索间切换。
     @ViewBuilder
     func beansTabBarScrollDirection(source: String, enabled: Bool = true) -> some View {
-        // iOS 26+ 底栏收起/展开由系统原生处理，不再跟踪滚动方向（省电、保流畅）；
-        // 仅旧系统自绘底栏需要方向判断。
+        // iOS 26+ 底栏为液态玻璃自绘栏（系统栏无法同时做到展开一体、收起三块分开），
+        // 同样需要滚动方向判断；onScrollGeometryChange 只报偏移量，开销很小。
         if enabled {
             if #available(iOS 18, *) {
             self.onScrollGeometryChange(for: CGFloat.self) { geometry in

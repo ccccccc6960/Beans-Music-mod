@@ -42,7 +42,6 @@ enum SearchProvider: String, CaseIterable, Identifiable, Hashable {
     case netease = "网易云音乐"
     case qq = "QQ音乐"
     case kugou = "酷狗音乐"
-    case kuwo = "酷我音乐"
 
     var id: String { rawValue }
 
@@ -58,9 +57,6 @@ enum SearchProvider: String, CaseIterable, Identifiable, Hashable {
         case .kugou: return LinearGradient(
             colors: [Color(red: 0.12, green: 0.58, blue: 0.95), Color(red: 0.02, green: 0.32, blue: 0.72)],
             startPoint: .topLeading, endPoint: .bottomTrailing)
-        case .kuwo: return LinearGradient(
-            colors: [Color(red: 1.0, green: 0.72, blue: 0.10), Color(red: 0.96, green: 0.48, blue: 0.05)],
-            startPoint: .topLeading, endPoint: .bottomTrailing)
         }
     }
 
@@ -69,7 +65,6 @@ enum SearchProvider: String, CaseIterable, Identifiable, Hashable {
         case .netease: return "cloud.fill"
         case .qq: return "play.rectangle.fill"
         case .kugou: return "music.note"
-        case .kuwo: return "music.note"
         }
     }
 
@@ -78,7 +73,6 @@ enum SearchProvider: String, CaseIterable, Identifiable, Hashable {
         case .netease: return "BrandNetease"
         case .qq: return "BrandQQ"
         case .kugou: return "BrandKugou"
-        case .kuwo: return "BrandKuwo"
         }
     }
 
@@ -88,7 +82,6 @@ enum SearchProvider: String, CaseIterable, Identifiable, Hashable {
         case .netease: return 1.04
         case .qq: return 1.22
         case .kugou: return 1.04
-        case .kuwo: return 1.04
         }
     }
 
@@ -98,7 +91,6 @@ enum SearchProvider: String, CaseIterable, Identifiable, Hashable {
         case .netease: return Color(red: 0.92, green: 0.13, blue: 0.08)
         case .qq: return Color(red: 0.10, green: 0.72, blue: 0.45)
         case .kugou: return Color(red: 0.05, green: 0.48, blue: 0.95)
-        case .kuwo: return Color(red: 0.98, green: 0.62, blue: 0.08)
         }
     }
 }

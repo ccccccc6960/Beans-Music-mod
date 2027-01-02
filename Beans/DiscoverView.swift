@@ -595,7 +595,7 @@ struct DiscoverView: View {
 
     private var recommendationSkeletonCount: Int {
         if dailySongsListStyle { return 4 }
-        if source == .qq || source == .kuwo { return 1 }
+        if source == .qq { return 1 }
         return source == .kugou ? 2 : 3
     }
 
@@ -754,17 +754,11 @@ struct DiscoverView: View {
     }
 
     /// 每平台排行榜最多 10 个（收起只显示前 3，展开显示前 10）
-    /// 酷我没有独立榜单接口，排行榜用酷我热门歌单（按播放量排序）组装，点进歌单详情。
-    private var kuwoRankPlaylists: [Playlist] {
-        Array(personalized.sorted { $0.playCount > $1.playCount }.prefix(10))
-    }
-
     private var visibleRankCount: Int {
         switch source {
         case .netease: return neteaseTopLists.count
         case .qq: return qqTopLists.count
         case .kugou: return kugouTopLists.count
-        case .kuwo: return kuwoRankPlaylists.count
         }
     }
 
@@ -778,7 +772,6 @@ struct DiscoverView: View {
         case .netease: return !topLists.isEmpty
         case .qq: return !qqTopLists.isEmpty
         case .kugou: return !kugouTopLists.isEmpty
-        case .kuwo: return !kuwoRankPlaylists.isEmpty
         }
     }
 
@@ -842,12 +835,6 @@ struct DiscoverView: View {
                         ForEach(Array(kugouTopLists.prefix(min(visibleRankCount, 10)).enumerated()), id: \.element.id) { index, info in
                             nativeRankCard(index: index, name: beansChartName(info.name), subtitle: beansChartSubtitle(info.updateFrequency), coverURL: info.coverURL) {
                                 openRoute(DiscoverRoute.kugouTopList(info))
-                            }
-                        }
-                    } else {
-                        ForEach(Array(kuwoRankPlaylists.prefix(min(visibleRankCount, 10)).enumerated()), id: \.element.id) { index, playlist in
-                            nativeRankCard(index: index, name: playlist.name, subtitle: "酷我热门歌单", coverURL: playlist.coverURL) {
-                                openRoute(DiscoverRoute.playlist(playlist))
                             }
                         }
                     }
@@ -918,14 +905,6 @@ struct DiscoverView: View {
                 rankRow(index: index, name: beansChartName(info.name), subtitle: beansChartSubtitle(info.updateFrequency), coverURL: info.coverURL) {
                     BeansHaptics.tap()
                     openRoute(DiscoverRoute.kugouTopList(info))
-                }
-                Divider().overlay(Color.beansComment.opacity(0.12))
-            }
-        } else if source == .kuwo {
-            ForEach(Array(kuwoRankPlaylists.prefix(displayedRankCount).enumerated()), id: \.element.id) { index, playlist in
-                rankRow(index: index, name: playlist.name, subtitle: playlist.trackCount > 0 ? "酷我热门歌单 · \(playlist.trackCount) 首" : "酷我热门歌单", coverURL: playlist.coverURL) {
-                    BeansHaptics.tap()
-                    openRoute(DiscoverRoute.playlist(playlist))
                 }
                 Divider().overlay(Color.beansComment.opacity(0.12))
             }
@@ -1011,37 +990,8 @@ struct DiscoverView: View {
             qqRecommendationCards
         } else if source == .kugou {
             kugouRecommendationCards
-        } else if source == .kuwo {
-            kuwoRecommendationCards
         } else {
             dailySongCards
-        }
-    }
-
-    private var kuwoRecommendationCards: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            SectionHeader(title: "推荐")
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(spacing: 14) {
-                    neteaseRecommendationCard(
-                        title: "今日推荐",
-                        subtitle: dailyRecommendationSubtitle,
-                        icon: "calendar",
-                        coverURL: dailySongs.first?.coverURL,
-                        gradient: [Color(red: 1.0, green: 0.72, blue: 0.10), Color(red: 0.96, green: 0.48, blue: 0.05)],
-                        loadingKey: nil,
-                        emphasized: true
-                    ) {
-                        BeansHaptics.tap()
-                        openRoute(DiscoverRoute.dailySongs(dailySongs))
-                    }
-                    Color.clear.frame(width: 0, height: 1)
-                }
-                .padding(.vertical, 3)
-                .frame(height: isNativeClean ? 178 : 166)
-            }
-            .beansCompatScrollClipDisabled()
-            .padding(.trailing, isNativeClean ? -24 : 0)
         }
     }
 
@@ -1561,7 +1511,6 @@ struct DiscoverView: View {
         case .netease: return "推荐歌单"
         case .qq: return "QQ音乐热门歌单"
         case .kugou: return "歌单广场"
-        case .kuwo: return "酷我推荐歌单"
         }
     }
 
@@ -1573,7 +1522,6 @@ struct DiscoverView: View {
         case .netease: return "推荐歌单暂时没有内容"
         case .qq: return "QQ音乐热门歌单暂未加载成功\n请稍后重试"
         case .kugou: return "歌单广场暂时没有内容"
-        case .kuwo: return "酷我推荐歌单暂时没有内容"
         }
     }
 
@@ -1833,8 +1781,6 @@ struct DiscoverView: View {
                     results = try await QQMusicAPI.shared.searchPlaylists(keyword: keyword, limit: 30)
                 case .kugou:
                     results = []
-                case .kuwo:
-                    results = try await AdditionalCatalogSearchAPI.searchKuwoPlaylists(keyword: keyword, limit: 30)
                 }
                 guard !Task.isCancelled else { return }
                 playlistSearchResults = results
@@ -1854,8 +1800,6 @@ struct DiscoverView: View {
             return beansLocalized("搜索 QQ 音乐歌单", "Search QQ Music playlists")
         case .kugou:
             return ""
-        case .kuwo:
-            return beansLocalized("搜索酷我歌单", "Search Kuwo playlists")
         }
     }
 
@@ -2016,22 +1960,6 @@ struct DiscoverView: View {
             snapshot.newAlbums = newAlbums
             snapshot.topArtists = topArtists
             snapshot.personalized = personalized
-        case .kuwo:
-            // 酷我无账号体系：今日推荐用热门歌曲，推荐歌单/排行榜用热门歌单，
-            // 歌手从热门歌曲里去重组装，全部走已有酷我目录接口，播放走洛雪 kw。
-            async let songs: [Song] = (try? await AdditionalCatalogSearchAPI.searchKuwo(keyword: "热门歌曲", limit: 30)) ?? []
-            async let playlists: [Playlist] = (try? await AdditionalCatalogSearchAPI.searchKuwoPlaylists(keyword: "热门歌单", limit: 18)) ?? []
-            async let albums: [Album] = (try? await AdditionalCatalogSearchAPI.searchKuwoAlbums(keyword: "热门", limit: 18)) ?? []
-            let (daily, recommended, newAlbums) = await (songs, playlists, albums)
-            snapshot.dailySongs = daily
-            snapshot.personalized = recommended
-            snapshot.newAlbums = newAlbums
-            var seenArtists = Set<String>()
-            snapshot.topArtists = daily.compactMap { song in
-                let name = song.artists.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !name.isEmpty, seenArtists.insert(name).inserted else { return nil }
-                return Artist(id: name, name: name, coverURL: song.coverURL, source: .kuwo)
-            }.prefix(18).map { $0 }
         }
         return snapshot
     }
@@ -2086,6 +2014,16 @@ struct BeansImmersiveChartView: View {
     @State private var isStarred = false
     @State private var isRefreshing = false
     @State private var descriptionExpanded = false
+    /// 封面主色：页面背景跟随封面颜色自然渐变延下来，不一律黑色。
+    @State private var coverTone: RGBColor?
+
+    private var heroCoverURL: URL? { coverURL ?? tracks.first?.coverURL }
+    private var backgroundTop: Color {
+        coverTone?.immersiveTopColor ?? Color(red: 0.16, green: 0.16, blue: 0.17)
+    }
+    private var backgroundBottom: Color {
+        coverTone?.immersiveBottomColor ?? Color(red: 0.10, green: 0.10, blue: 0.11)
+    }
 
     private var filteredTracks: [Song] {
         let kw = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -2107,7 +2045,15 @@ struct BeansImmersiveChartView: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            Color(red: 0.10, green: 0.10, blue: 0.11).ignoresSafeArea()
+            LinearGradient(
+                stops: [
+                    Gradient.Stop(color: backgroundTop, location: 0),
+                    Gradient.Stop(color: backgroundTop, location: 0.42),
+                    Gradient.Stop(color: backgroundBottom, location: 1)
+                ],
+                startPoint: .top, endPoint: .bottom
+            )
+            .ignoresSafeArea()
             if loading && tracks.isEmpty {
                 VStack(spacing: 16) {
                     ProgressView().tint(.white)
@@ -2135,7 +2081,7 @@ struct BeansImmersiveChartView: View {
                         searchRow
                         songList
                         if let extraContent { extraContent }
-                        Color.clear.frame(height: 130)
+                        Color.clear.frame(height: 180)
                     }
                 }
                 .refreshable { await refresh() }
@@ -2146,6 +2092,12 @@ struct BeansImmersiveChartView: View {
         .ignoresSafeArea(edges: .top)
         .navigationBarBackButtonHidden(true)
         .beansHideNavigationBar()
+        .animation(.easeInOut(duration: 0.45), value: coverTone)
+        .task(id: heroCoverURL?.absoluteString) {
+            if let tone = await BeansCoverToneLoader.tone(for: heroCoverURL) {
+                coverTone = tone
+            }
+        }
     }
 
     private func refresh() async {
@@ -2180,10 +2132,10 @@ struct BeansImmersiveChartView: View {
                     LinearGradient(
                         stops: [
                             Gradient.Stop(color: .clear, location: 0),
-                            Gradient.Stop(color: Color(red: 0.10, green: 0.10, blue: 0.11).opacity(0.16), location: 0.38),
-                            Gradient.Stop(color: Color(red: 0.10, green: 0.10, blue: 0.11).opacity(0.42), location: 0.62),
-                            Gradient.Stop(color: Color(red: 0.10, green: 0.10, blue: 0.11).opacity(0.75), location: 0.84),
-                            Gradient.Stop(color: Color(red: 0.10, green: 0.10, blue: 0.11), location: 1)
+                            Gradient.Stop(color: backgroundTop.opacity(0.16), location: 0.38),
+                            Gradient.Stop(color: backgroundTop.opacity(0.42), location: 0.62),
+                            Gradient.Stop(color: backgroundTop.opacity(0.75), location: 0.84),
+                            Gradient.Stop(color: backgroundTop, location: 1)
                         ],
                         startPoint: UnitPoint(x: 0.5, y: 0.34), endPoint: .bottom
                     )
@@ -2472,6 +2424,15 @@ struct DailySongsSheet: View {
     @State private var isRefreshing = false
     @State private var refreshError: String?
     @State private var isStarred = false
+    /// 首歌封面主色：背景跟随封面颜色渐变，不一律黑色。
+    @State private var coverTone: RGBColor?
+
+    private var backgroundTop: Color {
+        coverTone?.immersiveTopColor ?? Color(red: 0.16, green: 0.16, blue: 0.17)
+    }
+    private var backgroundBottom: Color {
+        coverTone?.immersiveBottomColor ?? Color(red: 0.10, green: 0.10, blue: 0.11)
+    }
 
     init(songs: [Song], source: SearchProvider, onRefreshed: (([Song]) -> Void)? = nil) {
         self.songs = songs
@@ -2484,7 +2445,15 @@ struct DailySongsSheet: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            Color(red: 0.10, green: 0.10, blue: 0.11).ignoresSafeArea()
+            LinearGradient(
+                stops: [
+                    Gradient.Stop(color: backgroundTop, location: 0),
+                    Gradient.Stop(color: backgroundTop, location: 0.42),
+                    Gradient.Stop(color: backgroundBottom, location: 1)
+                ],
+                startPoint: .top, endPoint: .bottom
+            )
+            .ignoresSafeArea()
             if displayedSongs.isEmpty {
                 EmptyStateView(icon: "sparkles", text: "今日推荐加载中，请稍后重试")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -2496,7 +2465,7 @@ struct DailySongsSheet: View {
                         description
                         searchRow
                         songList
-                        Color.clear.frame(height: 130)
+                        Color.clear.frame(height: 180)
                     }
                 }
                 .refreshable { await refreshDailySongs() }
@@ -2507,6 +2476,12 @@ struct DailySongsSheet: View {
         .ignoresSafeArea(edges: .top)
         .navigationBarBackButtonHidden(true)
         .beansHideNavigationBar()
+        .animation(.easeInOut(duration: 0.45), value: coverTone)
+        .task(id: heroSong?.coverURL?.absoluteString) {
+            if let tone = await BeansCoverToneLoader.tone(for: heroSong?.coverURL) {
+                coverTone = tone
+            }
+        }
         .task { await refreshDailySongs() }
     }
 
@@ -2535,10 +2510,10 @@ struct DailySongsSheet: View {
                     LinearGradient(
                         stops: [
                             Gradient.Stop(color: .clear, location: 0),
-                            Gradient.Stop(color: Color(red: 0.10, green: 0.10, blue: 0.11).opacity(0.16), location: 0.38),
-                            Gradient.Stop(color: Color(red: 0.10, green: 0.10, blue: 0.11).opacity(0.42), location: 0.62),
-                            Gradient.Stop(color: Color(red: 0.10, green: 0.10, blue: 0.11).opacity(0.75), location: 0.84),
-                            Gradient.Stop(color: Color(red: 0.10, green: 0.10, blue: 0.11), location: 1)
+                            Gradient.Stop(color: backgroundTop.opacity(0.16), location: 0.38),
+                            Gradient.Stop(color: backgroundTop.opacity(0.42), location: 0.62),
+                            Gradient.Stop(color: backgroundTop.opacity(0.75), location: 0.84),
+                            Gradient.Stop(color: backgroundTop, location: 1)
                         ],
                         startPoint: UnitPoint(x: 0.5, y: 0.34), endPoint: .bottom
                     )
@@ -2714,8 +2689,6 @@ struct DailySongsSheet: View {
                 } else {
                     refreshed = try await KugouMusicAPI.shared.searchSongs(keyword: "热门歌曲", limit: 30)
                 }
-            case .kuwo:
-                refreshed = try await AdditionalCatalogSearchAPI.searchKuwo(keyword: "热门歌曲", limit: 30)
             }
             guard !refreshed.isEmpty else { throw BeansDailyRecommendError.empty }
             displayedSongs = refreshed
@@ -3026,7 +2999,7 @@ private struct HomeUnifiedSearchSheet: View {
     @ViewBuilder
     private var content: some View {
         if keyword.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            EmptyStateView(icon: "magnifyingglass", text: "输入歌名后会同时搜索网易云、QQ音乐、酷狗音乐和酷我音乐")
+            EmptyStateView(icon: "magnifyingglass", text: "输入歌名后会同时搜索网易云、QQ音乐和酷狗音乐")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if let errorMessage, results.isEmpty {
             ErrorStateView(message: errorMessage) {
@@ -3144,9 +3117,8 @@ private struct HomeUnifiedSearchSheet: View {
             async let netease: [Song] = searchSongs(on: .netease, keyword: trimmed, enabledProviders: enabledProviders)
             async let qq: [Song] = searchSongs(on: .qq, keyword: trimmed, enabledProviders: enabledProviders)
             async let kugou: [Song] = searchSongs(on: .kugou, keyword: trimmed, enabledProviders: enabledProviders)
-            async let kuwo: [Song] = searchSongs(on: .kuwo, keyword: trimmed, enabledProviders: enabledProviders)
 
-            let merged = await (netease + qq + kugou + kuwo)
+            let merged = await (netease + qq + kugou)
             guard !Task.isCancelled else { return }
             results = deduplicated(merged)
             if results.isEmpty {
@@ -3168,8 +3140,6 @@ private struct HomeUnifiedSearchSheet: View {
             return (try? await QQMusicAPI.shared.searchSongs(keyword: keyword, limit: 30)) ?? []
         case .kugou:
             return (try? await KugouMusicAPI.shared.searchSongs(keyword: keyword, limit: 30)) ?? []
-        case .kuwo:
-            return (try? await AdditionalCatalogSearchAPI.searchKuwo(keyword: keyword, limit: 30)) ?? []
         }
     }
 
