@@ -133,10 +133,10 @@ jobs:
           p="Beans/QQMusicAPI.swift"; t=load(p)
           t,n=re.subn(r'let count = integerValue\(item\["listennum"\].*', 'let playCount = integerValue(item["listennum"] ?? item["listen_num"] ?? item["playnum"] ?? item["playCount"])\n        let count = integerValue(item["songnum"] ?? item["song_cnt"] ?? item["song_count"] ?? item["total_song_num"])', t, count=1)
           print("QQ hot count split:", n); assert n==1
-          t=rep(t, 'name: trimmedName, coverURL: pic, trackCount: count, source: .qq', 'name: trimmedName, coverURL: pic, trackCount: count, playCount: playCount, source: .qq', "QQ hot playCount")
-          t=rep(t, 'coverURL: Self.normalizedImageURL(groups[2]), trackCount: count, source: .qq', 'coverURL: Self.normalizedImageURL(groups[2]), trackCount: 0, playCount: count, source: .qq', "QQ regex playCount")
+          t=rep(t, 'name: trimmedName, coverURL: cover, trackCount: count, source: .qq', 'name: trimmedName, coverURL: cover, trackCount: count, playCount: playCount, source: .qq', "QQ hot playCount")
+          t=rep(t, 'coverURL: Self.normalizedQQImageURL(image), trackCount: count, source: .qq', 'coverURL: Self.normalizedQQImageURL(image), trackCount: 0, playCount: count, source: .qq', "QQ regex playCount")
           t=rep(t, 'trackCount: songNum, source: .qq', 'trackCount: songNum, playCount: Self.integerValue(item["listennum"] ?? item["listen_num"] ?? item["playnum"]), source: .qq', "QQ fallback playCount")
-          t=rep(t, 'trackCount: count, creatorName: creatorName,', 'trackCount: count, playCount: integerValue(item["listennum"] ?? item["listen_num"] ?? item["playnum"] ?? item["playCount"]), creatorName: creatorName,', "QQ diss playCount")
+          t=rep(t, 'coverURL: coverURL, trackCount: count, creatorName:', 'coverURL: coverURL, trackCount: count, playCount: integerValue(item["listennum"] ?? item["listen_num"] ?? item["playnum"] ?? item["playCount"]), creatorName:', "QQ diss playCount")
           save(p,t)
           p="Beans/KugouMusicAPI.swift"; t=load(p)
           anchor='let creatorName = stringValue(raw, keys: ["username", "nickname", "creator", "author"])'
