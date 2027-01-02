@@ -2006,7 +2006,7 @@ struct BeansImmersiveChartView: View {
             backButton
         }
         .navigationBarBackButtonHidden(true)
-        .toolbar(.hidden, for: .navigationBar)
+        .modifier(BeansHideNavigationBarModifier())
     }
 
     private func refresh() async {
@@ -2341,7 +2341,7 @@ struct DailySongsSheet: View {
             backButton
         }
         .navigationBarBackButtonHidden(true)
-        .toolbar(.hidden, for: .navigationBar)
+        .modifier(BeansHideNavigationBarModifier())
         .task { await refreshDailySongs() }
     }
 
@@ -3001,5 +3001,16 @@ private struct HomeUnifiedSearchSheet: View {
             }
         }
         return output
+    }
+}
+
+struct BeansHideNavigationBarModifier: ViewModifier {
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if #available(iOS 16.0, *) {
+            content.toolbar(.hidden, for: .navigationBar)
+        } else {
+            content.navigationBarHidden(true)
+        }
     }
 }
