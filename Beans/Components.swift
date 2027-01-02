@@ -38,11 +38,11 @@ struct BeansPlatformBrandIcon: View {
     let imageName: String?
     let fallbackSystemName: String
     let glowColor: Color
-    var size: CGFloat = 52
+    var size: CGFloat = 44
     var imageScale: CGFloat = 1.02
 
-    /// 内层品牌圆直径，外圈白环每边约占外径的 9%。
-    private var innerSize: CGFloat { size * 0.82 }
+    /// 内层品牌圆直径，外圈多留白环。
+    private var innerSize: CGFloat { size * 0.70 }
 
     var body: some View {
         ZStack {
@@ -785,7 +785,9 @@ extension View {
     /// RootView 自绘底栏据此在一体展开与左圆+播放条+右圆搜索间切换。
     @ViewBuilder
     func beansTabBarScrollDirection(source: String, enabled: Bool = true) -> some View {
-        if enabled, #available(iOS 18, *) {
+        // iOS 26+ 底栏收起/展开由系统原生处理，不再跟踪滚动方向（省电、保流畅）；
+        // 仅旧系统自绘底栏需要方向判断。
+        if enabled, #available(iOS 18, *), #unavailable(iOS 26) {
             self.onScrollGeometryChange(for: CGFloat.self) { geometry in
                 geometry.contentOffset.y + geometry.contentInsets.top
             } action: { oldValue, newValue in
@@ -1741,5 +1743,23 @@ struct ToastView: View {
             .offset(y: center.message == nil ? 16 : 0)
             .animation(.spring(response: 0.35, dampingFraction: 0.8), value: center.message)
             .allowsHitTesting(false)
+    }
+}
+
+/// 隐藏导航栏（部署目标 iOS 15 兼容：toolbar(.hidden, for:) 是 iOS 16+ API）。
+struct BeansHideNavigationBarModifier: ViewModifier {
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if #available(iOS 16, *) {
+            content.navigationBarHidden(true)
+        } else {
+            content.navigationBarHidden(true)
+        }
+    }
+}
+
+extension View {
+    func beansHideNavigationBar() -> some View {
+        modifier(BeansHideNavigationBarModifier())
     }
 }

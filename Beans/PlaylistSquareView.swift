@@ -25,8 +25,6 @@ struct PlaylistSquareView: View {
     @State private var neteaseHasMore = false
     @State private var neteaseOffset = 0
     @State private var isLoadingMore = false
-    @State private var showPlaylistPlatformMenu = false
-    @State private var showProfile = false
 
     private let neteasePageSize = 30
 
@@ -73,17 +71,12 @@ struct PlaylistSquareView: View {
 
                 VStack(spacing: 0) {
                     headerTitle
-                        .padding(.horizontal, 20)
-                        .padding(.top, 8)
-                        .padding(.bottom, 10)
+                        .padding(.horizontal, 16)
+                        .padding(.top, 2)
+                        .padding(.bottom, 12)
 
                     ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 18) {
-                            if #available(iOS 26, *) {
-                                EmptyView()
-                            } else {
-                                playlistSearchField
-                            }
+                        LazyVStack(alignment: .leading, spacing: 16) {
 
                             if categories.count > 1 {
                                 categoryChips
@@ -114,7 +107,7 @@ struct PlaylistSquareView: View {
 
                             Color.clear.frame(height: 100)
                         }
-                        .padding(.horizontal, 20)
+                        .padding(.horizontal, 16)
                         .padding(.top, 2)
                     }
                     .beansScrollIndicatorsHidden()
@@ -139,32 +132,6 @@ struct PlaylistSquareView: View {
                 }
             }
         }
-        .modifier(
-            BeansSystemSearchModifier(
-                text: $searchText,
-                prompt: beansLocalized("搜索歌单", "Search playlists"),
-                onSubmit: { _ in submitSearch() }
-            )
-        )
-        .confirmationDialog("精选平台", isPresented: $showPlaylistPlatformMenu, titleVisibility: .visible) {
-            ForEach(providers) { provider in
-                Button {
-                    selectSource(provider)
-                } label: {
-                    Label(
-                        LocalizedStringKey(provider.rawValue),
-                        systemImage: provider == source ? "checkmark" : provider.icon
-                    )
-                }
-            }
-        }
-        .sheet(isPresented: $showProfile) {
-            ProfileView(forceHomeBackdrop: true)
-                .environmentObject(theme)
-                .environmentObject(auth)
-                .environmentObject(player)
-                .modifier(BeansProfileSheetBackground())
-        }
         // 保留系统搜索栏，但让顶部导航区域随滚动内容透明化，歌单封面可以自然透出。
         .beansHomeNavigationBarTransparent()
     }
@@ -176,27 +143,31 @@ struct PlaylistSquareView: View {
         return [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)]
     }
 
+    /// 顶部一行：左上平台圆（与主页一样，点开切换平台）+ 搜索胶囊；无大标题、无头像。
     private var headerTitle: some View {
-        HStack(alignment: .center, spacing: 10) {
-            Text(source == .netease
-                 ? beansLocalized("精选", "Curated")
-                 : beansLocalized("歌单广场", "Playlist Square"))
-                .font(BeansFont.appFont(32, .bold))
-                .foregroundStyle(Color.beansLabel)
-                .contentShape(Rectangle())
-                .simultaneousGesture(
-                    LongPressGesture(minimumDuration: 0.55)
-                        .onEnded { _ in
-                            guard providers.count > 1 else { return }
-                            BeansHaptics.select()
-                            showPlaylistPlatformMenu = true
-                        }
-                )
-
-            Spacer(minLength: 0)
-            BeansProfileShortcutButton {
-                showProfile = true
+        HStack(alignment: .center, spacing: 12) {
+            Menu {
+                ForEach(providers) { provider in
+                    Button {
+                        BeansHaptics.select()
+                        selectSource(provider)
+                    } label: {
+                        Label(
+                            LocalizedStringKey(provider.rawValue),
+                            systemImage: provider == source ? "checkmark" : provider.icon
+                        )
+                    }
+                }
+            } label: {
+                BeansPlatformBrandIcon(imageName: source.brandImageName,
+                                       fallbackSystemName: source.icon,
+                                       glowColor: source.brandGlowColor,
+                                       size: 44,
+                                       imageScale: source.brandIconScale)
             }
+            .accessibilityLabel(LocalizedStringKey(source.rawValue))
+
+            playlistSearchField
         }
     }
 

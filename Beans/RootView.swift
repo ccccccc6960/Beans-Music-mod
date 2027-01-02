@@ -219,17 +219,12 @@ struct RootView: View {
                     iPadSidebarRoot
                         .transition(.opacity.combined(with: .scale(scale: 0.985)))
                 } else if #available(iOS 26.0, *) {
-                    ZStack(alignment: .bottom) {
-                        nativeTabs(isPadLandscape: false)
-                        // iPhone 用自绘底栏：展开时四项一体胶囊，收起时左圆+播放条+右圆搜索。
-                        // 系统底栏做不到这两态同时成立（search role 展开时必分离），故隐藏系统栏。
-                        if !usesPadSidebar {
-                            customBottomBar
-                        }
-                    }
+                    // 开源原生：系统 TabView 液态玻璃一体底栏 + tabViewBottomAccessory 播放条，
+                    // 收起/展开完全交给系统 tabBarMinimizeBehavior，不再自绘、不隐藏系统栏。
+                    nativeTabs(isPadLandscape: false)
                         .modifier(
                             MiniPlayerAccessoryModifier(
-                                isActive: usesPadSidebar && player.currentSong != nil && !queueOverlayPresented,
+                                isActive: player.currentSong != nil && !queueOverlayPresented,
                                 showPlayer: $showPlayer,
                                 clock: player.clock,
                                 colorScheme: colorScheme,
@@ -549,7 +544,6 @@ struct RootView: View {
         TabView(selection: $selection) {
             Tab(value: .discover) {
                 DiscoverView()
-                    .toolbar(usesPadSidebar ? .visible : .hidden, for: .tabBar)
             } label: {
                 nativeTabLabel(.discover)
             }
@@ -557,34 +551,30 @@ struct RootView: View {
 
             Tab(value: .playlists) {
                 PlaylistSquareView()
-                    .toolbar(usesPadSidebar ? .visible : .hidden, for: .tabBar)
             } label: {
                 nativeTabLabel(.playlists)
             }
 
             Tab(value: .library) {
                 LibraryView()
-                    .toolbar(usesPadSidebar ? .visible : .hidden, for: .tabBar)
             } label: {
                 nativeTabLabel(.library)
             }
 
             Tab(value: .profile) {
                 ProfileView()
-                    .toolbar(usesPadSidebar ? .visible : .hidden, for: .tabBar)
             } label: {
                 nativeTabLabel(.profile)
             }
 
             Tab(value: .search) {
                 SearchView()
-                    .toolbar(usesPadSidebar ? .visible : .hidden, for: .tabBar)
             } label: {
                 nativeTabLabel(.search)
             }
         }
         .tint(Color.red)
-        .tabBarMinimizeBehavior(.never)
+        .tabBarMinimizeBehavior(isPadLandscape || player.currentSong == nil ? .never : .onScrollDown)
     }
 
     @available(iOS 26.0, *)
@@ -593,7 +583,6 @@ struct RootView: View {
             if tabVisibility.discover {
                 Tab(value: .discover) {
                     DiscoverView()
-                        .toolbar(usesPadSidebar ? .visible : .hidden, for: .tabBar)
                 } label: {
                     nativeTabLabel(.discover)
                 }
@@ -603,7 +592,6 @@ struct RootView: View {
             if tabVisibility.playlists {
                 Tab(value: .playlists) {
                     PlaylistSquareView()
-                        .toolbar(usesPadSidebar ? .visible : .hidden, for: .tabBar)
                 } label: {
                     nativeTabLabel(.playlists)
                 }
@@ -612,7 +600,6 @@ struct RootView: View {
             if tabVisibility.library {
                 Tab(value: .library) {
                     LibraryView()
-                        .toolbar(usesPadSidebar ? .visible : .hidden, for: .tabBar)
                 } label: {
                     nativeTabLabel(.library)
                 }
@@ -621,7 +608,6 @@ struct RootView: View {
             // 我的常驻底栏，不受底部栏显示开关影响
             Tab(value: .profile) {
                 ProfileView()
-                    .toolbar(usesPadSidebar ? .visible : .hidden, for: .tabBar)
             } label: {
                 nativeTabLabel(.profile)
             }
@@ -629,14 +615,13 @@ struct RootView: View {
             if tabVisibility.search {
                 Tab(value: .search) {
                     SearchView()
-                        .toolbar(usesPadSidebar ? .visible : .hidden, for: .tabBar)
                 } label: {
                     nativeTabLabel(.search)
                 }
             }
         }
         .tint(Color.red)
-        .tabBarMinimizeBehavior(.never)
+        .tabBarMinimizeBehavior(isPadLandscape || player.currentSong == nil ? .never : .onScrollDown)
     }
 
     private func nativeTabTitle(_ tab: RootTab) -> LocalizedStringKey {
@@ -1605,9 +1590,8 @@ struct TabBarAppearanceConfigurator: UIViewControllerRepresentable {
         guard let tabBar = controller.tabBarController?.tabBar else { return }
         installHomeLongPress(on: tabBar, coordinator: coordinator)
         if #available(iOS 26, *) {
-            // iPhone 使用 RootView 自绘一体/收起底栏，系统栏必须隐藏；
-            // iPad 保留系统栏（含横屏侧边栏）。
-            tabBar.isHidden = UIDevice.current.userInterfaceIdiom != .pad
+            // 原生液态玻璃底栏：系统栏常显，材质/收起展开全交给系统。
+            tabBar.isHidden = false
             return
         } else if hidesSystemTabBarOnLegacy {
             tabBar.isHidden = true

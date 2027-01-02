@@ -304,7 +304,7 @@ struct LibraryView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.top, isNativeClean ? 4 : 8)
+        .padding(.top, isNativeClean ? 0 : 2)
     }
 
     /// 左上角单个圆形当前平台图标，与主页左上角完全一致：点它展开 Menu 切换网易云 / QQ音乐 / 酷狗音乐。
@@ -323,7 +323,7 @@ struct LibraryView: View {
             BeansPlatformBrandIcon(imageName: source.brandImageName,
                                    fallbackSystemName: source.icon,
                                    glowColor: source.brandGlowColor,
-                                   size: 52,
+                                   size: 44,
                                    imageScale: source.brandIconScale)
         }
         .accessibilityLabel(LocalizedStringKey(source.rawValue))

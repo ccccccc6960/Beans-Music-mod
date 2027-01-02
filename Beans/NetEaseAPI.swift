@@ -489,15 +489,20 @@ final class NetEaseAPI {
 
     /// 专辑内歌曲
     func albumSongs(albumID: Int) async throws -> [Song] {
-        let json = try await request("/api/album", payload: ["id": albumID], crypto: "weapi")
-        let list = json["songs"] as? [[String: Any]] ?? []
+        // 正确接口是 /weapi/v1/album/{id}（旧写法 /weapi/album + id 参数返回空，
+        // 导致新碟上架点进去找不到专辑歌曲）。
+        let json = try await request("/api/v1/album/\(albumID)", payload: [:], crypto: "weapi")
+        var list = json["songs"] as? [[String: Any]] ?? []
+        if list.isEmpty, let album = json["album"] as? [String: Any] {
+            list = album["songs"] as? [[String: Any]] ?? []
+        }
         return list.compactMap { Song(json: $0) }
     }
 
     /// 读取专辑所属歌手，再加载该歌手的其它专辑。
     /// 专辑详情接口本身返回 artist 信息，因此不需要额外的歌手搜索请求。
     func artistAlbumsForAlbum(albumID: Int, limit: Int = 12) async throws -> [Album] {
-        let json = try await request("/api/album", payload: ["id": albumID], crypto: "weapi")
+        let json = try await request("/api/v1/album/\(albumID)", payload: [:], crypto: "weapi")
         let album = json["album"] as? [String: Any] ?? [:]
         var artistID: Int?
         if let artist = album["artist"] as? [String: Any] {

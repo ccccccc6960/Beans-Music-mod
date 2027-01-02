@@ -937,7 +937,6 @@ struct SettingsView: View {
     @AppStorage("beans.homeGreetingGradientEndHex") private var homeGreetingGradientEndHex = ""
     @AppStorage("beans.homeGreetingFont") private var homeGreetingFontName = ""
     @AppStorage("beans.pauseHomeRendering") private var homeRenderingPaused = false
-    @AppStorage("beans.homeHideUsername") private var homeHideUsername = false
     @AppStorage("beans.homeHeaderHideSort") private var homeHeaderHideSort = false
     @AppStorage("beans.homeHeaderHideRefresh") private var homeHeaderHideRefresh = true
     @AppStorage(PlatformPreferenceStore.hidePickerKey) private var hidePlatformPicker = false
@@ -954,7 +953,7 @@ struct SettingsView: View {
     @AppStorage(KugouDailyVIPManager.enabledKey) private var kugouDailyVIPEnabled = true
 
     @State private var appearanceExpanded = false
-    @State private var appearanceDetailsExpanded = true
+    @State private var appearanceDetailsExpanded = false
     @State private var platformExpanded = false
     @State private var playbackExpanded = false
     @State private var audioQualityExpanded = false
@@ -1843,20 +1842,6 @@ struct SettingsView: View {
             .toggleStyle(.switch)
             .tint(Color.beansAmber)
 
-            HStack(spacing: 12) {
-                Text("广告奖励 \(kugouDailyVIP.adClaimCount)/8")
-                    .font(BeansFont.appFont(12))
-                    .foregroundStyle(Color.beansComment)
-                Spacer()
-                Button(kugouDailyVIP.isRunning ? "签到中…" : "立即签到") {
-                    BeansHaptics.tap()
-                    kugouDailyVIP.runNow()
-                }
-                .font(BeansFont.appFont(13, .semibold))
-                .foregroundStyle(Color.beansAmber)
-                .disabled(!kugouAuth.isLoggedIn || kugouDailyVIP.isRunning)
-            }
-            .padding(.leading, 42)
         }
         .padding(.horizontal, 4)
         .padding(.vertical, 14)
@@ -1932,7 +1917,7 @@ struct SettingsView: View {
 
     /// 外观设置（原「我的」页外观折叠内容）
     private var appearanceSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 0) {
             // 外观设置行：点击展开 / 收起全部外观设置
             Button {
                 BeansHaptics.select()
@@ -2646,7 +2631,6 @@ struct SettingsView: View {
 
                 Divider().overlay(Color.beansComment.opacity(0.15))
 
-                appearanceToggle("隐藏主页用户名", isOn: $homeHideUsername)
                 appearanceToggle("隐藏所有界面排序按钮", isOn: $homeHeaderHideSort)
                 appearanceToggle("隐藏顶部平台列表", isOn: $hidePlatformPicker)
                 appearanceToggle("隐藏主页刷新按钮", isOn: $homeHeaderHideRefresh)
@@ -2723,8 +2707,7 @@ struct SettingsView: View {
             .toggleStyle(.switch)
             .tint(Color.beansAmber)
             .padding(.horizontal, 4)
-            .padding(.top, 2)
-            .padding(.bottom, 18)
+            .padding(.vertical, 14)
             .onChange(of: enableHighRefresh) { enabled in
                 HighRefreshKeeper.shared.configure(enabled: enabled)
             }

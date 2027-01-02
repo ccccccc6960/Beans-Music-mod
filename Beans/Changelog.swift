@@ -200,19 +200,23 @@ struct ChangelogListView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var remoteLogs: [VersionLog] = []
 
+    /// 远程与内置合并后按版本号倒序（远程旧版如 v1.6.6 不再跑到最上面），同版本保留内置详细版。
+    private var mergedLogs: [VersionLog] {
+        var byVersion: [String: VersionLog] = [:]
+        for log in remoteLogs { byVersion[log.version] = log }
+        for log in ChangelogStore.logs { byVersion[log.version] = log }
+        return byVersion.values.sorted { a, b in
+            a.version.compare(b.version, options: .numeric) == .orderedDescending
+        }
+    }
+
     var body: some View {
-        let remoteVersions = Set(remoteLogs.map(\.version))
         BeansNavigationStack {
             ZStack {
                 GlassBackdrop(customColor: ThemeStore.shared.backgroundSyncAll ? ThemeStore.shared.customBackground : nil)
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
-                        ForEach(remoteLogs) { log in
-                            VersionLogCard(log: log)
-                        }
-                        ForEach(ChangelogStore.logs.filter { log in
-                            !remoteVersions.contains(log.version)
-                        }) { log in
+                        ForEach(mergedLogs) { log in
                             VersionLogCard(log: log)
                         }
                     }
