@@ -6,7 +6,7 @@ permissions:
   actions: write
 jobs:
   patch:
-    runs-on: ubuntu-latest
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
       - name: Patch and commit
@@ -139,11 +139,11 @@ jobs:
           t=rep(t, 'coverURL: coverURL, trackCount: count, creatorName:', 'coverURL: coverURL, trackCount: count, playCount: integerValue(item["listennum"] ?? item["listen_num"] ?? item["playnum"] ?? item["playCount"]), creatorName:', "QQ diss playCount")
           save(p,t)
           p="Beans/KugouMusicAPI.swift"; t=load(p)
-          anchor='let creatorName = stringValue(raw, keys: ["username", "nickname", "creator", "author"])'
+          anchor='let creatorName = string(raw["creator_name"]'
           t=rep(t, anchor, 'let playCount = int(raw["play_count"] ?? raw["playcount"] ?? raw["playCount"] ?? raw["play_num"] ?? raw["listen_count"] ?? raw["listennum"] ?? raw["listen_num"])\n        ' + anchor, "Kugou playCount let")
           t,n=re.subn(r'trackCount: count,(\s+)creatorName: creatorName,', r'trackCount: count, playCount: playCount,\1creatorName: creatorName,', t)
           print("Kugou map playCount:", n); assert n>=1
-          t=rep(t, 'trackCount: Self.int(item["songcount"] ?? item["song_count"]), source: .kugou', 'trackCount: Self.int(item["songcount"] ?? item["song_count"]), playCount: Self.int(item["play_count"] ?? item["playcount"] ?? item["listen_count"] ?? item["listennum"]), source: .kugou', "Kugou fallback playCount")
+          t=rep(t, 'trackCount: Self.int(item["songcount"] ?? item["song_count"]),', 'trackCount: Self.int(item["songcount"] ?? item["song_count"]), playCount: Self.int(item["play_count"] ?? item["playcount"] ?? item["listen_count"] ?? item["listennum"]),', "Kugou fallback playCount")
           save(p,t)
           p="Beans/Components.swift"; t=load(p)
           top='''
