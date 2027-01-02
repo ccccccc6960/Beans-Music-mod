@@ -787,13 +787,17 @@ extension View {
     func beansTabBarScrollDirection(source: String, enabled: Bool = true) -> some View {
         // iOS 26+ 底栏收起/展开由系统原生处理，不再跟踪滚动方向（省电、保流畅）；
         // 仅旧系统自绘底栏需要方向判断。
-        if enabled, #available(iOS 18, *), #unavailable(iOS 26) {
+        if enabled, #available(iOS 18, *) {
+            if #available(iOS 26, *) {
+                self
+            } else {
             self.onScrollGeometryChange(for: CGFloat.self) { geometry in
                 geometry.contentOffset.y + geometry.contentInsets.top
             } action: { oldValue, newValue in
                 BeansTabBarMinimizeController.shared.handleScroll(
                     source: source, oldOffset: oldValue, newOffset: newValue
                 )
+            }
             }
         } else {
             self
