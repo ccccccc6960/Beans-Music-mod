@@ -290,7 +290,6 @@ struct PlaylistSquareView: View {
                     Text(beansSongCountText(playlist.trackCount))
                 }
                 }
-            }
             .font(BeansFont.appFont(10.5))
             .foregroundStyle(Color.beansComment)
             .opacity(playlist.trackCount > 0 || playlist.playCount > 0 ? 1 : 0)
