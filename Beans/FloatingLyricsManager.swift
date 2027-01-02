@@ -352,7 +352,7 @@ final class BeansFloatingLyricsManager: NSObject, ObservableObject {
                 masterClock: hostClock,
                 timebaseOut: &timebase
             ) == noErr, let timebase {
-                CMTimebaseSetAnchorTime(timebase, time: CMClockGetTime(hostClock), anchorTime: CMClockGetTime(hostClock))
+                CMTimebaseSetAnchorTime(timebase, timebaseTime: CMClockGetTime(hostClock), immediateMasterTime: CMClockGetTime(hostClock))
                 CMTimebaseSetRate(timebase, rate: 1)
                 layer.controlTimebase = timebase
             }
