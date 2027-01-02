@@ -2021,6 +2021,9 @@ struct BeansImmersiveChartView: View {
     private var backgroundTop: Color {
         coverTone?.immersiveTopColor ?? Color(red: 0.16, green: 0.16, blue: 0.17)
     }
+    private var backgroundMid: Color {
+        coverTone?.immersiveMidColor ?? Color(red: 0.13, green: 0.13, blue: 0.14)
+    }
     private var backgroundBottom: Color {
         coverTone?.immersiveBottomColor ?? Color(red: 0.10, green: 0.10, blue: 0.11)
     }
@@ -2048,7 +2051,7 @@ struct BeansImmersiveChartView: View {
             LinearGradient(
                 stops: [
                     Gradient.Stop(color: backgroundTop, location: 0),
-                    Gradient.Stop(color: backgroundTop, location: 0.42),
+                    Gradient.Stop(color: backgroundMid, location: 0.42),
                     Gradient.Stop(color: backgroundBottom, location: 1)
                 ],
                 startPoint: .top, endPoint: .bottom
@@ -2123,7 +2126,17 @@ struct BeansImmersiveChartView: View {
     private var hero: some View {
         VStack(spacing: 0) {
             GeometryReader { geo in
-                ZStack(alignment: .bottom) {
+                // 封面长渐隐融合：模糊封面底 + 清晰封面 + 暗化层整体用 mask
+                // 从 52% 高度开始融进页面封面色渐变，标题段不再是平色一块。
+                ZStack(alignment: .top) {
+                    CoverImage(url: coverURL ?? tracks.first?.coverURL,
+                               song: coverURL == nil ? tracks.first : nil,
+                               size: geo.size.width * 1.08, aspectRatio: 1, cornerRadius: 0)
+                        .frame(width: geo.size.width, height: geo.size.width * 1.08)
+                        .clipped()
+                        .scaleEffect(1.18)
+                        .blur(radius: 48)
+                        .opacity(0.55)
                     CoverImage(url: coverURL ?? tracks.first?.coverURL,
                                song: coverURL == nil ? tracks.first : nil,
                                size: geo.size.width * 0.98, aspectRatio: 1 / 0.98, cornerRadius: 0)
@@ -2131,18 +2144,29 @@ struct BeansImmersiveChartView: View {
                         .clipped()
                     LinearGradient(
                         stops: [
-                            Gradient.Stop(color: .clear, location: 0),
-                            Gradient.Stop(color: backgroundTop.opacity(0.16), location: 0.38),
-                            Gradient.Stop(color: backgroundTop.opacity(0.42), location: 0.62),
-                            Gradient.Stop(color: backgroundTop.opacity(0.75), location: 0.84),
-                            Gradient.Stop(color: backgroundTop, location: 1)
+                            Gradient.Stop(color: .clear, location: 0.42),
+                            Gradient.Stop(color: backgroundBottom.opacity(0.20), location: 0.68),
+                            Gradient.Stop(color: backgroundBottom.opacity(0.45), location: 0.88),
+                            Gradient.Stop(color: backgroundBottom.opacity(0.60), location: 1)
                         ],
-                        startPoint: UnitPoint(x: 0.5, y: 0.34), endPoint: .bottom
+                        startPoint: .top, endPoint: .bottom
+                    )
+                }
+                .frame(width: geo.size.width, height: geo.size.width * 1.08)
+                .mask {
+                    LinearGradient(
+                        stops: [
+                            Gradient.Stop(color: .white, location: 0),
+                            Gradient.Stop(color: .white, location: 0.52),
+                            Gradient.Stop(color: .white.opacity(0.62), location: 0.76),
+                            Gradient.Stop(color: .clear, location: 1)
+                        ],
+                        startPoint: .top, endPoint: .bottom
                     )
                 }
             }
-            .frame(height: UIScreen.main.bounds.width * 0.98)
-            // 标题在封面下方深色区，不压图
+            .frame(height: UIScreen.main.bounds.width * 1.08)
+            // 标题上移到封面渐隐区里，坐在融合过渡上，不压清晰图面
             VStack(spacing: 4) {
                 Text(title)
                     .font(BeansFont.appFont(26, .bold))
@@ -2157,8 +2181,9 @@ struct BeansImmersiveChartView: View {
                     .foregroundStyle(.white.opacity(0.72))
             }
             .padding(.horizontal, 24)
-            .padding(.top, 0)
+            .padding(.top, -72)
             .padding(.bottom, 16)
+            .shadow(color: .black.opacity(0.30), radius: 10, y: 2)
         }
     }
 
@@ -2430,6 +2455,9 @@ struct DailySongsSheet: View {
     private var backgroundTop: Color {
         coverTone?.immersiveTopColor ?? Color(red: 0.16, green: 0.16, blue: 0.17)
     }
+    private var backgroundMid: Color {
+        coverTone?.immersiveMidColor ?? Color(red: 0.13, green: 0.13, blue: 0.14)
+    }
     private var backgroundBottom: Color {
         coverTone?.immersiveBottomColor ?? Color(red: 0.10, green: 0.10, blue: 0.11)
     }
@@ -2448,7 +2476,7 @@ struct DailySongsSheet: View {
             LinearGradient(
                 stops: [
                     Gradient.Stop(color: backgroundTop, location: 0),
-                    Gradient.Stop(color: backgroundTop, location: 0.42),
+                    Gradient.Stop(color: backgroundMid, location: 0.42),
                     Gradient.Stop(color: backgroundBottom, location: 1)
                 ],
                 startPoint: .top, endPoint: .bottom
@@ -2501,25 +2529,43 @@ struct DailySongsSheet: View {
     private var hero: some View {
         VStack(spacing: 0) {
             GeometryReader { geo in
-                ZStack(alignment: .bottom) {
+                // 与榜单/歌手等沉浸页一致：封面长渐隐融合进封面色渐变背景。
+                ZStack(alignment: .top) {
                     if let heroSong {
+                        CoverImage(url: heroSong.coverURL, song: heroSong, size: geo.size.width * 1.08, aspectRatio: 1, cornerRadius: 0)
+                            .frame(width: geo.size.width, height: geo.size.width * 1.08)
+                            .clipped()
+                            .scaleEffect(1.18)
+                            .blur(radius: 48)
+                            .opacity(0.55)
                         CoverImage(url: heroSong.coverURL, song: heroSong, size: geo.size.width * 0.98, aspectRatio: 1 / 0.98, cornerRadius: 0)
                             .frame(width: geo.size.width, height: geo.size.width * 0.98)
                             .clipped()
                     }
                     LinearGradient(
                         stops: [
-                            Gradient.Stop(color: .clear, location: 0),
-                            Gradient.Stop(color: backgroundTop.opacity(0.16), location: 0.38),
-                            Gradient.Stop(color: backgroundTop.opacity(0.42), location: 0.62),
-                            Gradient.Stop(color: backgroundTop.opacity(0.75), location: 0.84),
-                            Gradient.Stop(color: backgroundTop, location: 1)
+                            Gradient.Stop(color: .clear, location: 0.42),
+                            Gradient.Stop(color: backgroundBottom.opacity(0.20), location: 0.68),
+                            Gradient.Stop(color: backgroundBottom.opacity(0.45), location: 0.88),
+                            Gradient.Stop(color: backgroundBottom.opacity(0.60), location: 1)
                         ],
-                        startPoint: UnitPoint(x: 0.5, y: 0.34), endPoint: .bottom
+                        startPoint: .top, endPoint: .bottom
+                    )
+                }
+                .frame(width: geo.size.width, height: geo.size.width * 1.08)
+                .mask {
+                    LinearGradient(
+                        stops: [
+                            Gradient.Stop(color: .white, location: 0),
+                            Gradient.Stop(color: .white, location: 0.52),
+                            Gradient.Stop(color: .white.opacity(0.62), location: 0.76),
+                            Gradient.Stop(color: .clear, location: 1)
+                        ],
+                        startPoint: .top, endPoint: .bottom
                     )
                 }
             }
-            .frame(height: UIScreen.main.bounds.width * 0.98)
+            .frame(height: UIScreen.main.bounds.width * 1.08)
             VStack(spacing: 4) {
                 Text("今日推荐")
                     .font(BeansFont.appFont(26, .bold))
@@ -2531,8 +2577,9 @@ struct DailySongsSheet: View {
                     .font(BeansFont.appFont(12.5))
                     .foregroundStyle(.white.opacity(0.72))
             }
-            .padding(.top, 2)
+            .padding(.top, -72)
             .padding(.bottom, 14)
+            .shadow(color: .black.opacity(0.30), radius: 10, y: 2)
         }
     }
 

@@ -728,15 +728,27 @@ struct BeansSheetModifier: ViewModifier {
 /// 底栏展开状态：true 时 RootView 自绘一体胶囊底栏，
 /// false 时收起为左圆（当前页）+播放条+右圆（搜索）。
 // MARK: - 顶部滚动边缘液态渐变（scroll edge effect）
-// 只用 iOS 26 原生 scroll edge effect：液态磨砂只在屏幕最顶上状态栏那一小段，
-// 往下自然渐变变清楚。不要再自绘 overlay 带子——旧做法糊成一条带子铺到内容区、还压时间。
+// 只用 iOS 26 原生 scroll edge effect + 透明 safeAreaBar 锚定：液态磨砂只在
+// 屏幕最顶上一小段，往下自然渐变变清楚。不要再自绘 overlay 带子——旧做法糊成
+// 一条带子铺到内容区、还压时间；只挂 style 没 bar 锚定又淡到看不出来。
 // 旧系统直接不用，避免厚磨砂带。
 struct BeansTopScrollEdgeModifier: ViewModifier {
     var fadeLength: CGFloat = 20
     @ViewBuilder
     func body(content: Content) -> some View {
         if #available(iOS 26, *) {
-            content.scrollEdgeEffectStyle(.soft, for: .top)
+            // 单独挂 scrollEdgeEffectStyle 在没有顶栏的页面基本看不出来：
+            // 系统需要一个它认的 bar 来锚定渐变。加一条极矮的透明 safeAreaBar
+            // （系统原生机制，不是自绘磨砂带），soft 渐变就会在最顶上一小段
+            // 明显朦胧、往下越来越清楚。bar 高 12pt，内容只下移这么多。
+            content
+                .scrollEdgeEffectStyle(.soft, for: .top)
+                .scrollEdgeEffectHidden(false, for: .top)
+                .safeAreaBar(edge: .top, spacing: 0) {
+                    Color.clear
+                        .frame(height: 12)
+                        .allowsHitTesting(false)
+                }
         } else {
             content
         }

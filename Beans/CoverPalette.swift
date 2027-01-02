@@ -171,6 +171,14 @@ extension RGBColor {
         return RGBColor.fromHSL(h: hsl.h, s: s, l: 0.24).color
     }
 
+    /// 沉浸页背景中部色：标题/播放/搜索那一段坐在这一档上，
+    /// 和封面下部渐隐衔接，避免标题段是一整块平色。
+    var immersiveMidColor: Color {
+        let hsl = toHSL()
+        let s = hsl.s < 0.18 ? hsl.s * 0.5 : min(max(hsl.s, 0.28), 0.55)
+        return RGBColor.fromHSL(h: hsl.h, s: s, l: 0.185).color
+    }
+
     /// 沉浸页背景下部色：同色相更深一档，仍带封面颜色，不是纯黑。
     var immersiveBottomColor: Color {
         let hsl = toHSL()

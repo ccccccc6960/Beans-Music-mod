@@ -1252,9 +1252,10 @@ private struct ClearSheetBackground: ViewModifier {
 /// - 展开：上播放条（有歌时一整条）+ 下一体胶囊（主页/精选/歌单/我的/搜索同一胶囊，
 ///   选中红色、未选黑色）。
 /// - 收起：左圆（当前页图标，点按展开）+ 中间播放条胶囊 + 右圆搜索，三块完全分开、
-///   间隔 12pt，封面不压左圆，搜索独立成圆。
+///   间隔 10pt，封面不压左圆，搜索独立成圆。
 /// 两态在同一个 GlassEffectContainer 里，用 glassEffectID 让一体胶囊形变成左圆、
-/// 播放条保持同一块玻璃，自然过渡。材质是系统 glassEffect 液态玻璃，不是普通 material。
+/// 播放条保持同一块玻璃，自然过渡。材质是系统 glassEffect 液态玻璃叠原生磨砂层，
+/// 尺寸/不透明感按系统原生 tab bar。
 /// 滚动方向由 BeansTabBarMinimizeController 驱动：上滑收起、下滑/回顶展开、切页先展开。
 @available(iOS 26.0, *)
 private struct BeansLiquidBottomBar: View {
@@ -1277,7 +1278,7 @@ private struct BeansLiquidBottomBar: View {
     private var isExpanded: Bool { minimize.isExpanded || !hasSong }
 
     var body: some View {
-        GlassEffectContainer(spacing: 12) {
+        GlassEffectContainer(spacing: 10) {
             if isExpanded {
                 expandedBar
             } else {
@@ -1295,7 +1296,7 @@ private struct BeansLiquidBottomBar: View {
     // MARK: 展开态
 
     private var expandedBar: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 8) {
             if hasSong {
                 playerPill(presentation: .accessory)
             }
@@ -1342,7 +1343,7 @@ private struct BeansLiquidBottomBar: View {
             }
             .foregroundStyle(isSelected ? Color.red : Color.primary)
             .frame(maxWidth: .infinity)
-            .frame(height: labelsVisible ? 52 : 44)
+            .frame(height: labelsVisible ? 54 : 48)
             .background {
                 if isSelected {
                     Capsule(style: .continuous)
@@ -1369,7 +1370,7 @@ private struct BeansLiquidBottomBar: View {
     // MARK: 收起态
 
     private var collapsedBar: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 10) {
             circleButton(
                 icon: selection.icon(for: iconStyle),
                 tint: Color.red,
@@ -1410,7 +1411,7 @@ private struct BeansLiquidBottomBar: View {
             Image(systemName: icon)
                 .font(.system(size: 22, weight: .semibold))
                 .foregroundStyle(tint)
-                .frame(width: 56, height: 56)
+                .frame(width: 54, height: 54)
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
@@ -1426,26 +1427,45 @@ private struct BeansLiquidBottomBar: View {
             presentation: presentation,
             transitionNamespace: transitionNamespace
         )
-        .frame(height: 56)
+        .frame(height: presentation == .inlineAccessory ? 54 : 52)
         .modifier(BeansLiquidSurface(shape: Capsule()))
         .glassEffectID("beans.player", in: glassNamespace)
     }
 }
 
-/// 液态玻璃表面：系统 glassEffect；用户关掉液态玻璃时退回普通材质。
+/// 底栏表面：系统 glassEffect 液态玻璃 + 原生 tab bar 那种磨砂不透明感。
+/// 纯 glassEffect 太清透，下面的内容会扭曲透出来，不像原生底栏；
+/// 所以在玻璃上垫一层 regularMaterial + 系统背景色半透明，内容只隐约透，
+/// 再加细描边和轻阴影。用户关掉液态玻璃时只留磨砂层。
 @available(iOS 26.0, *)
 private struct BeansLiquidSurface<S: Shape>: ViewModifier {
     let shape: S
     @AppStorage("beans.disableLiquidGlass") private var disableLiquidGlass = false
+    @Environment(\.colorScheme) private var colorScheme
 
     @ViewBuilder
     func body(content: Content) -> some View {
+        let frosted = content
+            .background {
+                ZStack {
+                    shape.fill(.regularMaterial)
+                    shape.fill(Color(uiColor: .systemBackground)
+                        .opacity(colorScheme == .dark ? 0.42 : 0.45))
+                }
+                .shadow(color: .black.opacity(colorScheme == .dark ? 0.35 : 0.14),
+                        radius: 14, y: 5)
+            }
+            .overlay {
+                shape.strokeBorder(
+                    Color.primary.opacity(colorScheme == .dark ? 0.14 : 0.08),
+                    lineWidth: 0.5
+                )
+                .allowsHitTesting(false)
+            }
         if disableLiquidGlass {
-            content
-                .background { shape.fill(.regularMaterial) }
-                .clipShape(shape)
+            frosted
         } else {
-            content.glassEffect(.regular.interactive(), in: shape)
+            frosted.glassEffect(.regular.interactive(), in: shape)
         }
     }
 }

@@ -2,7 +2,7 @@ name: Beans
 
 options:
   deploymentTarget:
-    iOS: '15.0'
+    iOS: "15.0"
 
 settings:
   base:
@@ -65,7 +65,7 @@ targets:
   BeansLiveActivity:
     type: app-extension
     platform: iOS
-    deploymentTarget: '16.2'
+    deploymentTarget: "16.2"
     sources:
       - BeansLiveActivity
       - Beans/BeansLyricsActivityAttributes.swift

@@ -71,7 +71,7 @@ struct BeansApp: App {
             }
             .onAppear {
                 BeansCarPlayCoordinator.shared.configure(player: player)
-                BeansFloatingLyricsManager.shared.configure(player: player)
+                BeansLiveActivityLyricsManager.shared.configure(player: player)
                 KugouDailyVIPManager.shared.runIfNeeded()
             }
             .task {

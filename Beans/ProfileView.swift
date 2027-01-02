@@ -900,8 +900,7 @@ struct SettingsView: View {
     @AppStorage("beans.showDeveloperTools") private var showDeveloperTools = false
     @AppStorage("beans.audio.mixothers.v1") private var mixesWithOthers = false
     @AppStorage("beans.nowPlaying.enabled.v1") private var nowPlayingEnabled = true
-    @AppStorage(BeansFloatingLyricsKeys.pictureInPicture) private var floatingLyricsPiPEnabled = false
-    @AppStorage(BeansFloatingLyricsKeys.liveActivity) private var floatingLyricsLiveActivityEnabled = false
+    @AppStorage(BeansLiveActivityLyricsKey.liveActivity) private var liveActivityLyricsEnabled = false
     @AppStorage("beans.audioQuality") private var playbackAudioQualityRaw = BeansAudioQuality.hires.rawValue
     @AppStorage(PlayerManager.autoCrossPlatformFallbackKey) private var autoCrossPlatformFallback = true
     @AppStorage(PlayerManager.playbackSourcePreferenceKey) private var playbackSourcePreferenceRaw = PlaybackSourcePreference.automatic.rawValue
@@ -2832,52 +2831,7 @@ struct SettingsView: View {
 
                 Divider().overlay(Color.beansComment.opacity(0.15))
 
-                Toggle(isOn: $floatingLyricsPiPEnabled) {
-                    HStack(spacing: 12) {
-                        Image(systemName: "pip.fill")
-                            .font(.system(size: 14))
-                            .foregroundStyle(Color.beansAmber)
-                            .frame(width: 28)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(beansLocalized("悬浮窗歌词（画中画）", "Floating lyrics (Picture in Picture)"))
-                                .font(BeansFont.appFont(15))
-                                .foregroundStyle(Color.beansLabel)
-                            Text(beansLocalized("播放中切到后台时悬浮显示歌词，回前台自动收起", "Shows lyrics in a floating window when you leave the app while playing."))
-                                .font(BeansFont.appFont(11))
-                                .foregroundStyle(Color.beansComment)
-                        }
-                    }
-                }
-                .toggleStyle(.switch)
-                .tint(Color.beansAmber)
-                .onChange(of: floatingLyricsPiPEnabled) { _ in
-                    BeansFloatingLyricsManager.shared.refreshSettings()
-                }
-
-                if floatingLyricsPiPEnabled {
-                    Button {
-                        BeansHaptics.tap()
-                        BeansFloatingLyricsManager.shared.startPictureInPictureManually()
-                    } label: {
-                        HStack(spacing: 12) {
-                            Image(systemName: "pip.enter")
-                                .font(.system(size: 14))
-                                .foregroundStyle(Color.beansAmber)
-                                .frame(width: 28)
-                            Text(beansLocalized("立即开启悬浮窗歌词", "Open floating lyrics now"))
-                                .font(BeansFont.appFont(15))
-                                .foregroundStyle(player.currentSong == nil ? Color.beansComment : Color.beansLabel)
-                            Spacer()
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(player.currentSong == nil)
-                }
-
-                Divider().overlay(Color.beansComment.opacity(0.15))
-
-                Toggle(isOn: $floatingLyricsLiveActivityEnabled) {
+                Toggle(isOn: $liveActivityLyricsEnabled) {
                     HStack(spacing: 12) {
                         Image(systemName: "waveform.circle.fill")
                             .font(.system(size: 14))
@@ -2898,8 +2852,8 @@ struct SettingsView: View {
                 }
                 .toggleStyle(.switch)
                 .tint(Color.beansAmber)
-                .onChange(of: floatingLyricsLiveActivityEnabled) { _ in
-                    BeansFloatingLyricsManager.shared.refreshSettings()
+                .onChange(of: liveActivityLyricsEnabled) { _ in
+                    BeansLiveActivityLyricsManager.shared.refreshSettings()
                 }
 
                 Divider().overlay(Color.beansComment.opacity(0.15))
