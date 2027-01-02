@@ -11,7 +11,7 @@ final class PlatformPreferenceStore: ObservableObject {
     /// 首次升级时默认把酷我打开一次；之后用户手动隐藏不会再被打开。
     private static let kuwoMigrationKey = "beans.enabledPlatforms.kuwoMigrated.v1"
 
-    @Published private(set) var selectedRaw: Set<String>
+    @Published private(set) var selectedRaw: Set<String> = []
     @Published var orderedRaw: [String]
 
     /// 仅隐藏页面顶部的平台切换控件，不影响平台启用状态或后台加载能力。
