@@ -1438,7 +1438,7 @@ private struct BeansLiquidBottomBar: View {
 /// 所以在玻璃上垫一层 regularMaterial + 系统背景色半透明，内容只隐约透，
 /// 再加细描边和轻阴影。用户关掉液态玻璃时只留磨砂层。
 @available(iOS 26.0, *)
-private struct BeansLiquidSurface<S: Shape>: ViewModifier {
+private struct BeansLiquidSurface<S: InsettableShape>: ViewModifier {
     let shape: S
     @AppStorage("beans.disableLiquidGlass") private var disableLiquidGlass = false
     @Environment(\.colorScheme) private var colorScheme
