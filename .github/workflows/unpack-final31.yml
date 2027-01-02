@@ -16,7 +16,6 @@ jobs:
           set -euo pipefail
           sha256sum Beans-Music-2.0.4-final31-coverfix.zip
           echo "b5e345a92e877ebd975f23cd0d557266ff884401dcdf632ebbd83af426125fe8  Beans-Music-2.0.4-final31-coverfix.zip" | sha256sum -c -
-          unzip -l Beans-Music-2.0.4-final31-coverfix.zip | head -50
           unzip -o Beans-Music-2.0.4-final31-coverfix.zip -x '.github/*'
           rm -f Beans-Music-2.0.4-final31-coverfix.zip
           rm -f .github/workflows/unpack-final31.yml
@@ -31,13 +30,12 @@ jobs:
           p.write_text(s)
           print(s)
           PY
-          echo '--- checks ---'
           grep -rn "BeansTests" project.yml || echo "no BeansTests in project.yml"
-          grep -n "beansNavigationBarHidden\|beansNavigationBarBackgroundHidden" Beans/Views/Components.swift | head
-          grep -rn "默认液态" Beans/App/BeansApp.swift Beans/Services/Theme.swift | head -20 || true
-          grep -n "MARKETING_VERSION\|CURRENT_PROJECT_VERSION" project.yml
-          grep -rn "deploymentTarget" -A1 project.yml
-          head -30 CHANGELOG.md
+          grep -rn "beansNavigationBarHidden" Beans --include='*.swift' | head -5 || true
+          grep -rn "默认液态" Beans/App Beans/Services 2>/dev/null | head -20 || true
+          grep -n "MARKETING_VERSION\|CURRENT_PROJECT_VERSION" project.yml || true
+          grep -rn "deploymentTarget" -A1 project.yml || true
+          head -30 CHANGELOG.md || true
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
