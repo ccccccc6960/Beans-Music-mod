@@ -18,35 +18,26 @@ jobs:
         run: |
           set -euo pipefail
           python3 <<'PY'
-          import pathlib
+          import pathlib, re
           p = pathlib.Path('Beans/Components.swift')
           s = p.read_text()
-          old = '''        if enabled, #available(iOS 18, *), #unavailable(iOS 26) {
-              self.onScrollGeometryChange(for: CGFloat.self) { geometry in
-                  geometry.contentOffset.y + geometry.contentInsets.top
-              } action: { _, newValue in
-                  onChange(newValue)
-              }
-          } else {
-              self
-          }'''
-          new = '''        if enabled, #available(iOS 18, *) {
-              if #available(iOS 26, *) {
-                  self
-              } else {
-                  self.onScrollGeometryChange(for: CGFloat.self) { geometry in
-                      geometry.contentOffset.y + geometry.contentInsets.top
-                  } action: { _, newValue in
-                      onChange(newValue)
-                  }
-              }
-          } else {
-              self
-          }'''
-          assert old in s, 'pattern not found'
-          p.write_text(s.replace(old, new))
+          pattern = re.compile(r"(?P<indent>[ ]*)if enabled, #available\(iOS 18, \*\), #unavailable\(iOS 26\) \{\n(?P<body>(?:.*\n)*?)(?P=indent)\} else \{")
+          def repl(m):
+              i = m.group('indent')
+              body = m.group('body')
+              return (f"{i}if enabled, #available(iOS 18, *) {{\n"
+                      f"{i}    if #available(iOS 26, *) {{\n"
+                      f"{i}        self\n"
+                      f"{i}    }} else {{\n"
+                      f"{body}"
+                      f"{i}    }}\n"
+                      f"{i}}} else {{")
+          s2, n = pattern.subn(repl, s)
+          assert n == 1, f'pattern matched {n} times'
+          p.write_text(s2)
           print('Patched Components.swift')
           PY
+          grep -n "#unavailable(iOS 26)" Beans/Components.swift || echo "combined condition removed"
           rm -f .github/workflows/fix-final29.yml
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
