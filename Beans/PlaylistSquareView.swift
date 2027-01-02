@@ -102,7 +102,7 @@ struct PlaylistSquareView: View {
 
                             Color.clear.frame(height: 100)
                         }
-                        .padding(.horizontal, 16)
+                        .padding(.horizontal, 24)
                         .padding(.top, 66)
                     }
                     .beansScrollIndicatorsHidden()
@@ -141,12 +141,13 @@ struct PlaylistSquareView: View {
         if usesIPadCatalogueLayout {
             return [GridItem(.adaptive(minimum: 132, maximum: 180), spacing: 14)]
         }
-        return [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
+        // 两列、图片偏小一点：左右边距加大 + 列间距加大，卡片不铺满。
+        return [GridItem(.flexible(), spacing: 18), GridItem(.flexible(), spacing: 18)]
     }
 
     /// 顶部一行：左上平台圆（与主页一样，点开切换平台）+ 搜索胶囊；无大标题、无头像。
     private var headerTitle: some View {
-        HStack(alignment: .center, spacing: 12) {
+        HStack(alignment: .center, spacing: 0) {
             Menu {
                 ForEach(providers) { provider in
                     Button {
@@ -168,9 +169,9 @@ struct PlaylistSquareView: View {
             }
             .accessibilityLabel(LocalizedStringKey(source.rawValue))
 
+            Spacer(minLength: 36)
             playlistSearchField
-                .frame(maxWidth: 230)
-            Spacer(minLength: 0)
+                .frame(maxWidth: 190)
         }
     }
 
@@ -262,7 +263,7 @@ struct PlaylistSquareView: View {
                         .aspectRatio(1, contentMode: .fit)
                     BeansShimmerSkeleton(cornerRadius: 5)
                         .frame(height: 12)
-                        .frame(maxWidth: index.isMultiple(of: 3) ? 112 : 138, alignment: usesIPadCatalogueLayout ? .leading : .center)
+                        .frame(maxWidth: index.isMultiple(of: 2) ? 112 : 138, alignment: usesIPadCatalogueLayout ? .leading : .center)
                     BeansShimmerSkeleton(cornerRadius: 5)
                         .frame(width: 86, height: 10)
                 }
@@ -312,7 +313,7 @@ struct PlaylistSquareView: View {
             VStack(spacing: 8) {
                 CoverImage(url: playlist.coverURL, size: proxy.size.width, cornerRadius: 14)
                 Text(playlist.name)
-                    .font(BeansFont.appFont(14, .semibold))
+                    .font(BeansFont.appFont(13, .semibold))
                     .foregroundStyle(Color.beansLabel)
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .center)
@@ -417,6 +418,7 @@ struct PlaylistSquareView: View {
         case .netease: return beansLocalized("推荐歌单暂时没有内容", "No NetEase playlists available")
         case .qq: return beansLocalized("QQ音乐热门歌单暂时没有内容", "No QQ Music playlists available")
         case .kugou: return beansLocalized("酷狗歌单广场暂时没有内容", "No Kugou playlists available")
+        case .kuwo: return beansLocalized("酷我推荐歌单暂时没有内容", "No Kuwo playlists available")
         }
     }
 
@@ -465,6 +467,11 @@ struct PlaylistSquareView: View {
                 loadedPlaylists = category.id == PlaylistSquareCategory.all.id
                     ? try await KugouMusicAPI.shared.recommendPlaylists(limit: 12)
                     : try await KugouMusicAPI.shared.playlists(categoryID: category.remoteID ?? 0, limit: 30)
+            case .kuwo:
+                loadedPlaylists = try await AdditionalCatalogSearchAPI.searchKuwoPlaylists(
+                    keyword: category.id == PlaylistSquareCategory.all.id ? "热门歌单" : category.name,
+                    limit: 30
+                )
             }
             guard isCurrent(requestedID, source: requestedSource, categoryID: category.id) else { return }
             playlists = loadedPlaylists
@@ -583,6 +590,11 @@ struct PlaylistSquareView: View {
                 loadedCategories = try await QQMusicAPI.shared.playlistCategories()
             case .kugou:
                 loadedCategories = try await KugouMusicAPI.shared.playlistCategories()
+            case .kuwo:
+                // 酷我分类用关键词组装，点分类即按该词拉酷我歌单。
+                loadedCategories = [.all] + ["热门", "华语", "流行", "经典", "摇滚", "民谣", "电子", "古风", "怀旧"].map { name in
+                    PlaylistSquareCategory(id: "kuwo-\(name)", name: name, remoteID: nil)
+                }
             }
         } catch {
             loadedCategories = [.all]
@@ -619,6 +631,8 @@ struct PlaylistSquareView: View {
             case .kugou:
                 // 酷狗歌单搜索接口不稳定，分类浏览保持可用。
                 results = []
+            case .kuwo:
+                results = (try? await AdditionalCatalogSearchAPI.searchKuwoPlaylists(keyword: keyword, limit: 30)) ?? []
             }
             guard !Task.isCancelled, requestedSource == source else { return }
             searchResults = results

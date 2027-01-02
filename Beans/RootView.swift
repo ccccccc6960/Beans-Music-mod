@@ -226,6 +226,8 @@ struct RootView: View {
                             MiniPlayerAccessoryModifier(
                                 isActive: player.currentSong != nil && !queueOverlayPresented,
                                 showPlayer: $showPlayer,
+                                selection: $selection,
+                                searchTabVisible: tabVisibility.search,
                                 clock: player.clock,
                                 colorScheme: colorScheme,
                                 transitionNamespace: nowPlayingTransition
@@ -572,7 +574,7 @@ struct RootView: View {
                 nativeTabLabel(.profile)
             }
 
-            Tab(value: .search, role: .search) {
+            Tab(value: .search) {
                 SearchView()
             } label: {
                 nativeTabLabel(.search)
@@ -618,7 +620,7 @@ struct RootView: View {
             }
 
             if tabVisibility.search {
-                Tab(value: .search, role: .search) {
+                Tab(value: .search) {
                     SearchView()
                 } label: {
                     nativeTabLabel(.search)
@@ -1241,6 +1243,8 @@ private struct ClearSheetBackground: ViewModifier {
 private struct MiniPlayerAccessoryModifier: ViewModifier {
     let isActive: Bool
     @Binding var showPlayer: Bool
+    @Binding var selection: RootTab
+    let searchTabVisible: Bool
     let clock: PlaybackClock
     let colorScheme: ColorScheme
     let transitionNamespace: Namespace.ID
@@ -1251,6 +1255,8 @@ private struct MiniPlayerAccessoryModifier: ViewModifier {
             content.tabViewBottomAccessory {
                 RootMiniPlayerAccessory(
                     showPlayer: $showPlayer,
+                    selection: $selection,
+                    searchTabVisible: searchTabVisible,
                     clock: clock,
                     transitionNamespace: transitionNamespace
                 )
@@ -1264,24 +1270,66 @@ private struct MiniPlayerAccessoryModifier: ViewModifier {
 }
 
 /// 根据系统 accessory 位置在展开和紧凑布局之间切换。
+/// 展开时搜索在一体胶囊里；系统收起（inline）时在播放条右侧露出独立搜索圆，
+/// 不用 Tab(role: .search)，避免展开时搜索被系统拆到胶囊外。
 @available(iOS 26.0, *)
 private struct RootMiniPlayerAccessory: View {
     @Environment(\.tabViewBottomAccessoryPlacement) private var placement
     @Binding var showPlayer: Bool
+    @Binding var selection: RootTab
+    let searchTabVisible: Bool
     let clock: PlaybackClock
     let transitionNamespace: Namespace.ID
 
-    var body: some View {
-        MiniPlayerView(
-            showPlayer: $showPlayer,
-            presentation: presentation,
-            transitionNamespace: transitionNamespace
-        )
-        .environmentObject(clock)
+    private var isInline: Bool {
+        placement.map { $0 == .inline } == true
     }
 
-    private var presentation: MiniPlayerView.Presentation {
-        placement.map { $0 == .inline } == true ? .inlineAccessory : .accessory
+    /// 收起且不在搜索页、搜索 Tab 未被隐藏时才露右圆，避免和当前页重复。
+    private var showsSearchCircle: Bool {
+        isInline && searchTabVisible && selection != .search
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            MiniPlayerView(
+                showPlayer: $showPlayer,
+                presentation: isInline ? .inlineAccessory : .accessory,
+                transitionNamespace: transitionNamespace
+            )
+            .environmentObject(clock)
+            .frame(maxWidth: .infinity)
+            .layoutPriority(0)
+
+            if showsSearchCircle {
+                searchCircle
+                    .fixedSize()
+                    .layoutPriority(1)
+                    .transition(.scale(scale: 0.8).combined(with: .opacity))
+            }
+        }
+        .animation(.spring(response: 0.35, dampingFraction: 0.85), value: showsSearchCircle)
+    }
+
+    private var searchCircle: some View {
+        Button {
+            BeansHaptics.tap()
+            selection = .search
+        } label: {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 19, weight: .semibold))
+                .foregroundStyle(Color.primary)
+                .frame(width: 46, height: 46)
+                .background {
+                    BeansGlass(shape: Circle(), forceLiquid: true)
+                }
+                .overlay {
+                    Circle().strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
+                }
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text("搜索"))
     }
 }
 

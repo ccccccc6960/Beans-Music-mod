@@ -729,26 +729,44 @@ struct BeansSheetModifier: ViewModifier {
 /// false 时收起为左圆（当前页）+播放条+右圆（搜索）。
 // MARK: - 顶部滚动边缘磨砂渐变（scroll edge effect，iOS 15 兼容）
 struct BeansTopScrollEdgeModifier: ViewModifier {
-    var fadeLength: CGFloat = 44
+    /// 液态只留在屏幕最顶上一小段：状态栏区最浓，往下快速渐变变淡、内容越来越清楚，
+    /// 不往下铺一大片均匀磨砂带，也没有硬边。
+    var fadeLength: CGFloat = 20
     func body(content: Content) -> some View {
         content.overlay(alignment: .top) {
             GeometryReader { geo in
                 let topInset = geo.safeAreaInsets.top
                 let total = topInset + fadeLength
-                let solid = total > 0 ? min(0.82, max(0.12, topInset / total)) : 0.12
                 ZStack {
                     Rectangle().fill(.ultraThinMaterial)
-                    LinearGradient(colors: [Color.beansBackground.opacity(0.62), Color.beansBackground.opacity(0.28), Color.beansBackground.opacity(0)], startPoint: .top, endPoint: .bottom)
+                    LinearGradient(
+                        stops: [
+                            Gradient.Stop(color: Color.beansBackground.opacity(0.18), location: 0),
+                            Gradient.Stop(color: Color.beansBackground.opacity(0.08), location: 0.45),
+                            Gradient.Stop(color: Color.beansBackground.opacity(0), location: 0.85)
+                        ],
+                        startPoint: .top, endPoint: .bottom
+                    )
                 }
                 .frame(height: total)
-                .mask(LinearGradient(stops: [Gradient.Stop(color: .black, location: 0), Gradient.Stop(color: .black, location: solid), Gradient.Stop(color: .black.opacity(0.55), location: min(1, solid + 0.18)), Gradient.Stop(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
+                .mask(
+                    LinearGradient(
+                        stops: [
+                            Gradient.Stop(color: .black, location: 0),
+                            Gradient.Stop(color: .black.opacity(0.55), location: 0.35),
+                            Gradient.Stop(color: .black.opacity(0.18), location: 0.62),
+                            Gradient.Stop(color: .clear, location: 0.88)
+                        ],
+                        startPoint: .top, endPoint: .bottom
+                    )
+                )
             }
             .allowsHitTesting(false)
         }
     }
 }
 extension View {
-    func beansTopScrollEdgeEffect(fadeLength: CGFloat = 44) -> some View {
+    func beansTopScrollEdgeEffect(fadeLength: CGFloat = 20) -> some View {
         modifier(BeansTopScrollEdgeModifier(fadeLength: fadeLength))
     }
 }
@@ -803,7 +821,7 @@ extension View {
     @ViewBuilder
     func beansHomeNavigationBarTransparent() -> some View {
         if #available(iOS 26, *) {
-            self.toolbarBackground(.hidden, for: .navigationBar)
+            self.beansNavigationBarBackgroundHidden()
         } else {
             self
         }
@@ -1788,7 +1806,7 @@ struct BeansHideNavigationBarModifier: ViewModifier {
     @ViewBuilder
     func body(content: Content) -> some View {
         if #available(iOS 16, *) {
-            content.toolbar(.hidden, for: .navigationBar)
+            content.beansNavigationBarHidden()
         } else {
             content.navigationBarHidden(true)
         }

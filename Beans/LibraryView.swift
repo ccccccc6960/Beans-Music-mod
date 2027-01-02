@@ -8,6 +8,7 @@ enum LibraryProvider: String, CaseIterable, Identifiable {
     case netease = "网易云音乐"
     case qq = "QQ音乐"
     case kugou = "酷狗音乐"
+    case kuwo = "酷我音乐"
 
     var id: String { rawValue }
 
@@ -19,6 +20,8 @@ enum LibraryProvider: String, CaseIterable, Identifiable {
             return LinearGradient(colors: [Color(red: 0.15, green: 0.78, blue: 0.55), Color(red: 0.05, green: 0.58, blue: 0.42)], startPoint: .topLeading, endPoint: .bottomTrailing)
         case .kugou:
             return LinearGradient(colors: [Color(red: 0.12, green: 0.58, blue: 0.95), Color(red: 0.02, green: 0.32, blue: 0.72)], startPoint: .topLeading, endPoint: .bottomTrailing)
+        case .kuwo:
+            return LinearGradient(colors: [Color(red: 1.0, green: 0.72, blue: 0.10), Color(red: 0.96, green: 0.48, blue: 0.05)], startPoint: .topLeading, endPoint: .bottomTrailing)
         }
     }
 
@@ -27,6 +30,7 @@ enum LibraryProvider: String, CaseIterable, Identifiable {
         case .netease: return "cloud.fill"
         case .qq: return "play.rectangle.fill"
         case .kugou: return "music.note"
+        case .kuwo: return "music.note"
         }
     }
 
@@ -46,6 +50,7 @@ private extension LibraryProvider {
         case .netease: return .netease
         case .qq: return .qq
         case .kugou: return .kugou
+        case .kuwo: return .kuwo
         }
     }
 }
@@ -81,6 +86,8 @@ struct LibraryView: View {
     @State private var kugouPlaylists: [Playlist] = []
     @State private var kugouLoading = false
     @State private var kugouSavedAt = Date.distantPast
+    @State private var kuwoPlaylists: [Playlist] = []
+    @State private var kuwoLoading = false
     @AppStorage("beans.uiStyle") private var uiStyleRaw = BeansUIStyle.liquid.rawValue
     private var libraryProviders: [LibraryProvider] { platformPrefs.enabledLibraryProviders }
 
@@ -112,6 +119,7 @@ struct LibraryView: View {
                 case .netease: return orderedNeteasePlaylists
                 case .qq: return orderedQQPlaylists
                 case .kugou: return orderedKugouPlaylists
+                case .kuwo: return kuwoPlaylists
                 }
             },
             set: { value in
@@ -119,6 +127,7 @@ struct LibraryView: View {
                 case .netease: auth.playlists = value
                 case .qq: qqPlaylists = value
                 case .kugou: kugouPlaylists = value
+                case .kuwo: kuwoPlaylists = value
                 }
                 SyncedPlaylistOrderStore.shared.save(value, source: source.songSource)
             }
@@ -168,6 +177,7 @@ struct LibraryView: View {
                             case .netease: playlistsSection
                             case .qq: qqSection
                             case .kugou: kugouSection
+                            case .kuwo: kuwoSection
                             }
                         case "最近播放":
                             historySection
@@ -335,6 +345,7 @@ struct LibraryView: View {
         case .netease: return beansLocalized("网易云音乐歌单", "NetEase Cloud Music Playlists")
         case .qq: return beansLocalized("QQ音乐歌单", "QQ Music Playlists")
         case .kugou: return beansLocalized("酷狗音乐歌单", "Kugou Music Playlists")
+        case .kuwo: return beansLocalized("酷我音乐歌单", "Kuwo Music Playlists")
         }
     }
 
@@ -529,6 +540,8 @@ struct LibraryView: View {
             await loadQQPlaylists(force: force)
         case .kugou:
             await loadKugouPlaylists(force: force)
+        case .kuwo:
+            await loadKuwoPlaylists(force: force)
         }
     }
 
@@ -544,6 +557,65 @@ struct LibraryView: View {
         VStack(alignment: .leading, spacing: 24) {
             kugouPlaylistsSection
         }
+    }
+
+    /// 酷我没有账号登录：显示酷我推荐歌单，不冒充我的歌单。
+    private var kuwoSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionHeader(title: "酷我推荐歌单", trailing: kuwoPlaylists.isEmpty ? nil : "\(kuwoPlaylists.count) 个")
+            Text("酷我音乐暂不支持账号登录，这里显示酷我热门推荐歌单。")
+                .font(BeansFont.appFont(12))
+                .foregroundStyle(Color.beansComment)
+            if kuwoLoading && kuwoPlaylists.isEmpty {
+                LoadingStateView()
+            } else if kuwoPlaylists.isEmpty {
+                EmptyStateView(icon: "music.note.list", text: "酷我推荐歌单暂时没有内容，请稍后重试")
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(kuwoPlaylists) { playlist in
+                        Button {
+                            openRoute(LibraryRoute.playlist(playlist))
+                        } label: {
+                            HStack(spacing: 12) {
+                                CoverImage(url: playlist.coverURL, size: 56, cornerRadius: 12)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(playlist.name)
+                                        .font(BeansFont.appFont(15, .medium))
+                                        .foregroundStyle(Color.beansLabel)
+                                        .lineLimit(1)
+                                    Text(beansSongCountText(playlist.trackCount))
+                                        .font(BeansFont.appFont(12))
+                                        .foregroundStyle(Color.beansComment)
+                                }
+                                Spacer(minLength: 8)
+                                Image(systemName: "chevron.right")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(Color.beansComment.opacity(0.6))
+                            }
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 10)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        Divider().overlay(Color.beansComment.opacity(0.12))
+                    }
+                }
+                .padding(.vertical, 6)
+                .background {
+                    BeansGlass(shape: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .beansCardShadow(radius: 8, y: 3)
+            }
+        }
+    }
+
+    private func loadKuwoPlaylists(force: Bool = false) async {
+        if !force, !kuwoPlaylists.isEmpty { return }
+        kuwoLoading = kuwoPlaylists.isEmpty
+        let list = (try? await AdditionalCatalogSearchAPI.searchKuwoPlaylists(keyword: "热门歌单", limit: 30)) ?? []
+        if !list.isEmpty { kuwoPlaylists = list }
+        kuwoLoading = false
     }
 
     /// 我的 QQ 歌单（登录后从 QQ 音乐拉取）
@@ -782,6 +854,8 @@ struct LibraryView: View {
             }
         case .kugou:
             ToastCenter.shared.show("酷狗歌单暂不支持新建")
+        case .kuwo:
+            ToastCenter.shared.show("酷我歌单暂不支持新建")
         }
     }
 
@@ -823,6 +897,8 @@ struct LibraryView: View {
             }
         case .kugou:
             ToastCenter.shared.show("酷狗歌单暂不支持删除")
+        case .kuwo:
+            ToastCenter.shared.show("酷我歌单暂不支持删除")
         }
     }
 
