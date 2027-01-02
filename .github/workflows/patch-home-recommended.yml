@@ -23,11 +23,10 @@ jobs:
               assert old in t, f"NOT FOUND: {name}"
               print("patched:", name)
               return t.replace(old, new, 1)
-          # --- DiscoverView home: 新碟上架 -> 推荐歌单 (official per-platform data in personalized) ---
+          # DiscoverView home: 新碟上架 -> 推荐歌单 (official per-platform data in personalized)
           p="Beans/DiscoverView.swift"; lines=load(p).split("\n")
           cases=[i for i,l in enumerate(lines) if l.strip()=='case "新碟上架":']
-          print("新碟上架 case lines:", cases)
-          assert len(cases)>=2, cases
+          print("case lines:", cases); assert len(cases)>=2
           i=cases[0]
           assert "newAlbums" in lines[i+1] and "newAlbumsSection" in lines[i+2], lines[i:i+4]
           lines[i]=lines[i].replace('case "新碟上架":', 'case "推荐歌单", "新碟上架":')
@@ -67,24 +66,19 @@ jobs:
                               .overlay(alignment: .bottomTrailing) {
                                   if playlist.playCount > 0 {
                                       HStack(spacing: 3) {
-                                          Image(systemName: "play.fill")
-                                              .font(.system(size: 8, weight: .bold))
-                                          Text(formatHomePlayCount(playlist.playCount))
-                                              .font(.system(size: 11, weight: .semibold))
+                                          Image(systemName: "play.fill").font(.system(size: 8, weight: .bold))
+                                          Text(formatHomePlayCount(playlist.playCount)).font(.system(size: 11, weight: .semibold))
                                       }
                                       .foregroundColor(.white)
-                                      .padding(.horizontal, 7)
-                                      .padding(.vertical, 3)
+                                      .padding(.horizontal, 7).padding(.vertical, 3)
                                       .background(Color.black.opacity(0.45))
-                                      .clipShape(Capsule())
-                                      .padding(6)
+                                      .clipShape(Capsule()).padding(6)
                                   }
                               }
                           Text(playlist.name)
                               .font(BeansFont.appFont(isNativeClean ? 14 : 12, .semibold))
                               .foregroundStyle(Color.beansLabel)
-                              .lineLimit(2)
-                              .multilineTextAlignment(.leading)
+                              .lineLimit(2).multilineTextAlignment(.leading)
                               .frame(width: side, height: 36, alignment: .topLeading)
                           Text(recommendedPlaylistSubtitle(playlist))
                               .font(BeansFont.appFont(11))
@@ -97,9 +91,7 @@ jobs:
                   .buttonStyle(GlassPressButtonStyle(scale: 0.95))
               }
               private func recommendedPlaylistSubtitle(_ playlist: Playlist) -> String {
-                  if playlist.playCount > 0 {
-                      return "▶ " + formatHomePlayCount(playlist.playCount) + "次播放"
-                  }
+                  if playlist.playCount > 0 { return "▶ " + formatHomePlayCount(playlist.playCount) + "次播放" }
                   return playlist.trackCount > 0 ? beansSongCountText(playlist.trackCount) : ""
               }
               private func formatHomePlayCount(_ count: Int) -> String {
@@ -110,17 +102,19 @@ jobs:
           '''
           t=rep(t, "    // MARK: - 新碟与歌手", swift + "\n    // MARK: - 新碟与歌手", "insert recommendedPlaylistsSection")
           save(p,t)
-          # --- SectionOrderStore default + migration ---
+          # SectionOrderStore
           p="Beans/SectionOrderStore.swift"; t=load(p)
-          t=rep(t, 'homeDefaults = ["每日推荐", "新碟上架", "歌手", "排行榜"]', 'homeDefaults = ["每日推荐", "推荐歌单", "歌手", "排行榜"]', "homeDefaults")
-          t=rep(t, "var order = saved.filter { defaults.contains($0) }", 'var rawOrder = saved\n        if key == homeKey {\n            rawOrder = rawOrder.map { $0 == "新碟上架" ? "推荐歌单" : $0 }\n        }\n        var order = rawOrder.filter { defaults.contains($0) }\n        var seenSections = Set<String>()\n        order = order.filter { seenSections.insert($0).inserted }', "section migration")
+          t=rep(t, 'homeDefaults = ["每日推荐", "排行榜", "新碟上架", "歌手"]', 'homeDefaults = ["每日推荐", "排行榜", "推荐歌单", "歌手"]', "homeDefaults")
+          anchor="for item in defaults where !order.contains(item) { order.append(item) }"
+          migration='if key == homeKey {\n            order = order.map { $0 == "新碟上架" ? "推荐歌单" : $0 }\n            var seenSections = Set<String>()\n            order = order.filter { seenSections.insert($0).inserted }\n        }\n        ' + anchor
+          t=rep(t, anchor, migration, "section migration")
           save(p,t)
-          # --- PlaylistSquare (精选): smaller covers (3 columns), remove 网易云/creator line ---
+          # PlaylistSquare 精选: smaller covers, remove 网易云/creator line
           p="Beans/PlaylistSquareView.swift"; t=load(p)
-          t=rep(t, "GridItem(.adaptive(minimum: 150, maximum: 220), spacing: 16)", "GridItem(.adaptive(minimum: 132, maximum: 180), spacing: 14)", "精选 iPad smaller")
-          t=rep(t, "return [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)]", "return [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]", "精选 3 columns")
+          t=rep(t, "GridItem(.adaptive(minimum: 150, maximum: 220), spacing: 16)", "GridItem(.adaptive(minimum: 132, maximum: 180), spacing: 14)", "square ipad smaller")
+          t=rep(t, "return [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)]", "return [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]", "square 3 columns")
           lines=t.split("\n"); out=[]; skip=0; removed_source=0; removed_creator=0
-          for idx,line in enumerate(lines):
+          for line in lines:
               if skip>0:
                   skip-=1; continue
               if "Text([sourceDisplayName(playlist.source), playlist.creatorName]" in line:
@@ -128,23 +122,21 @@ jobs:
               if line.strip()=="if !playlist.creatorName.isEmpty {":
                   skip=5; removed_creator+=1; continue
               out.append(line)
-          print("精选 removed source lines:", removed_source, "creator blocks:", removed_creator)
-          assert removed_source==1, removed_source
+          print("square removed:", removed_source, removed_creator)
+          assert removed_source==1
           t="\n".join(out)
           t=t.replace("CoverImage(url: playlist.coverURL, size: 150,", "CoverImage(url: playlist.coverURL, size: 132,")
           t=t.replace(".frame(width: 150, alignment: .leading)", ".frame(width: 132, alignment: .leading)")
-          t=rep(t, ".aspectRatio(0.78, contentMode: .fit)", ".aspectRatio(0.84, contentMode: .fit)", "精选 card aspect")
+          t=rep(t, ".aspectRatio(0.78, contentMode: .fit)", ".aspectRatio(0.84, contentMode: .fit)", "square aspect")
           t=t.replace(".opacity(playlist.trackCount > 0 || !playlist.creatorName.isEmpty ? 1 : 0)", ".opacity(playlist.trackCount > 0 || playlist.playCount > 0 ? 1 : 0)")
           save(p,t)
-          # --- QQ play count ---
+          # QQ play count
           p="Beans/QQMusicAPI.swift"; t=load(p)
-          t=rep(t, 'trackCount: intValue(item, ["listennum", "listen_num", "playnum", "songnum"]),', 'trackCount: intValue(item, ["songnum", "song_num", "song_count", "trackCount"]),\n                playCount: intValue(item, ["listennum", "listen_num", "playnum", "play_num", "playCount", "listencnt"]),', "QQ hotRecommend playCount")
-          t,n=re.subn(r'trackCount: count,(\s+)creatorName: "QQ音乐"', r'trackCount: 0, playCount: count,\1creatorName: "QQ音乐"', t)
-          print("QQ regex fallback:", n)
-          t,n=re.subn(r'(trackCount: intValue\(item, \["songnum"\]\),)', r'\1\n                playCount: intValue(item, ["listennum", "listen_num", "playnum", "play_num", "playCount"]),', t)
-          print("QQ recommend fallback:", n)
+          t=rep(t, 'trackCount: intValue(item, ["listennum", "listen_num", "playnum", "songnum"]),', 'trackCount: intValue(item, ["songnum", "song_num", "song_count", "trackCount"]),\n                playCount: intValue(item, ["listennum", "listen_num", "playnum", "play_num", "playCount", "listencnt"]),', "QQ hot playCount")
+          t,n=re.subn(r'trackCount: count,(\s+)creatorName: "QQ音乐"', r'trackCount: 0, playCount: count,\1creatorName: "QQ音乐"', t); print("QQ regex:",n)
+          t,n=re.subn(r'(trackCount: intValue\(item, \["songnum"\]\),)', r'\1\n                playCount: intValue(item, ["listennum", "listen_num", "playnum", "play_num", "playCount"]),', t); print("QQ fallback:",n)
           save(p,t)
-          # --- Kugou play count ---
+          # Kugou play count
           p="Beans/KugouMusicAPI.swift"; lines=load(p).split("\n"); out=[]; added=0
           for i,line in enumerate(lines):
               out.append(line)
@@ -154,14 +146,57 @@ jobs:
                       indent=line[:len(line)-len(line.lstrip())]
                       out.append(indent+'playCount: intValue(item, ["play_count", "playcount", "playCount", "play_num", "playnum", "listen_count", "listennum", "listen_num"]),')
                       added+=1
-          print("Kugou playCount insertions:", added)
-          assert added>=1
+          print("Kugou insertions:",added); assert added>=1
           save(p,"\n".join(out))
+          # Top scroll-edge frosted gradient (设置等页面)
+          p="Beans/Components.swift"; t=load(p)
+          top='''
+          // MARK: - 顶部滚动边缘磨砂渐变（scroll edge effect，iOS 15 兼容）
+          struct BeansTopScrollEdgeModifier: ViewModifier {
+              var fadeLength: CGFloat = 44
+              func body(content: Content) -> some View {
+                  content.overlay(alignment: .top) {
+                      GeometryReader { geo in
+                          let topInset = geo.safeAreaInsets.top
+                          let total = topInset + fadeLength
+                          let solid = total > 0 ? min(0.82, max(0.12, topInset / total)) : 0.12
+                          ZStack {
+                              Rectangle().fill(.ultraThinMaterial)
+                              LinearGradient(colors: [Color.beansBackground.opacity(0.62), Color.beansBackground.opacity(0.28), Color.beansBackground.opacity(0)], startPoint: .top, endPoint: .bottom)
+                          }
+                          .frame(height: total)
+                          .mask(LinearGradient(stops: [Gradient.Stop(color: .black, location: 0), Gradient.Stop(color: .black, location: solid), Gradient.Stop(color: .black.opacity(0.55), location: min(1, solid + 0.18)), Gradient.Stop(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
+                      }
+                      .allowsHitTesting(false)
+                  }
+              }
+          }
+          extension View {
+              func beansTopScrollEdgeEffect(fadeLength: CGFloat = 44) -> some View {
+                  modifier(BeansTopScrollEdgeModifier(fadeLength: fadeLength))
+              }
+          }
+          '''
+          t=rep(t, "final class BeansTabBarMinimizeController", top + "\n@MainActor\nfinal class BeansTabBarMinimizeController", "top edge modifier")
+          t=t.replace("@MainActor\n\n// MARK:", "// MARK:", 1)
+          save(p,t)
+          applied=0
+          for f in sorted(pathlib.Path("Beans").glob("*.swift")):
+              if f.name=="Components.swift": continue
+              lines=load(str(f)).split("\n"); out=[]
+              for line in lines:
+                  out.append(line)
+                  if ".beansTabBarScrollDirection(source:" in line:
+                      indent=line[:len(line)-len(line.lstrip())]
+                      out.append(indent+".beansTopScrollEdgeEffect()")
+                      applied+=1
+              save(str(f),"\n".join(out))
+          print("top edge applied:",applied); assert applied>=5, applied
           print("ALL PATCHES OK")
           PY
           grep -n "推荐歌单" Beans/DiscoverView.swift Beans/SectionOrderStore.swift | head -20
-          grep -n "sourceDisplayName(playlist" Beans/PlaylistSquareView.swift || echo "精选 source line removed"
-          grep -n "playCount" Beans/QQMusicAPI.swift Beans/KugouMusicAPI.swift | head -20
+          grep -rn "beansTopScrollEdgeEffect" Beans/*.swift | head -20
+          grep -n "sourceDisplayName(playlist" Beans/PlaylistSquareView.swift || echo "square source line removed"
           grep -n "BeansTests" project.yml || echo "project.yml clean of BeansTests"
           grep -n -A2 deploymentTarget project.yml || true
           rm -f .github/workflows/patch-home-recommended.yml
@@ -169,6 +204,6 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
           git status --short
-          git commit -m "Home official 推荐歌单 cards; 精选 smaller covers, remove source line [skip ci]"
+          git commit -m "Home official 推荐歌单; 精选 smaller; top scroll-edge frosted gradient [skip ci]"
           git push
           gh workflow run build-unsigned-ipa.yml --ref main
