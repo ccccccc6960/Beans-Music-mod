@@ -634,7 +634,7 @@ struct SearchView: View {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 42, weight: .light))
                     .foregroundStyle(Color.beansComment.opacity(0.72))
-                    .padding(.top, 26)
+                    .padding(.top, 52)
                 Text("搜索歌曲、歌手、专辑或歌单")
                     .font(BeansFont.appFont(18, .semibold))
                     .foregroundStyle(Color.beansLabel)

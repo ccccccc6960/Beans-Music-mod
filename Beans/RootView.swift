@@ -249,6 +249,11 @@ struct RootView: View {
             )
         }
         .background {
+            BeansEdgeSwipeBackConfigurator()
+                .frame(width: 0, height: 0)
+                .allowsHitTesting(false)
+        }
+        .background {
             HighRefreshConfigurator()
                 .frame(width: 0, height: 0)
                 .allowsHitTesting(false)
@@ -567,7 +572,7 @@ struct RootView: View {
                 nativeTabLabel(.profile)
             }
 
-            Tab(value: .search) {
+            Tab(value: .search, role: .search) {
                 SearchView()
             } label: {
                 nativeTabLabel(.search)
@@ -613,7 +618,7 @@ struct RootView: View {
             }
 
             if tabVisibility.search {
-                Tab(value: .search) {
+                Tab(value: .search, role: .search) {
                     SearchView()
                 } label: {
                     nativeTabLabel(.search)

@@ -604,11 +604,13 @@ struct BeansNavigationStack<Content: View>: View {
             NavigationStack {
                 content()
                     .background(BeansNavigationSurfaceClearer())
+                    .background(BeansEdgeSwipeBackConfigurator().frame(width: 0, height: 0).allowsHitTesting(false))
             }
         } else {
             NavigationView {
                 content()
                     .background(BeansNavigationSurfaceClearer())
+                    .background(BeansEdgeSwipeBackConfigurator().frame(width: 0, height: 0).allowsHitTesting(false))
             }
             .navigationViewStyle(.stack)
         }
@@ -625,11 +627,13 @@ struct BeansNavigationStackWithPath<Route: Hashable, Content: View>: View {
             NavigationStack(path: $path) {
                 content()
                     .background(BeansNavigationSurfaceClearer())
+                    .background(BeansEdgeSwipeBackConfigurator().frame(width: 0, height: 0).allowsHitTesting(false))
             }
         } else {
             NavigationView {
                 content()
                     .background(BeansNavigationSurfaceClearer())
+                    .background(BeansEdgeSwipeBackConfigurator().frame(width: 0, height: 0).allowsHitTesting(false))
             }
             .navigationViewStyle(.stack)
         }
@@ -787,10 +791,8 @@ extension View {
     func beansTabBarScrollDirection(source: String, enabled: Bool = true) -> some View {
         // iOS 26+ 底栏收起/展开由系统原生处理，不再跟踪滚动方向（省电、保流畅）；
         // 仅旧系统自绘底栏需要方向判断。
-        if enabled, #available(iOS 18, *) {
-            if #available(iOS 26, *) {
-                self
-            } else {
+        if enabled {
+            if #available(iOS 18, *) {
             self.onScrollGeometryChange(for: CGFloat.self) { geometry in
                 geometry.contentOffset.y + geometry.contentInsets.top
             } action: { oldValue, newValue in
@@ -1011,7 +1013,12 @@ struct CoverImage: View {
 /// 封面图片共享缓存：内存缓存负责当前页面快速显示，URLCache 负责跨页面和重启后的磁盘缓存。
 /// 预加载器与 CoverImage 使用同一个 URLSession，避免启动时预加载的图片无法被页面复用。
 final class BeansCoverImageStore {
-    static let memoryCache = NSCache<NSURL, UIImage>()
+    static let memoryCache: NSCache<NSURL, UIImage> = {
+        let cache = NSCache<NSURL, UIImage>()
+        cache.countLimit = 240
+        cache.totalCostLimit = 96 * 1024 * 1024
+        return cache
+    }()
     private static let diskCacheLimit = 300 * 1024 * 1024
     private static let diskQueue = DispatchQueue(label: "com.beans.music.cover-image-cache", qos: .utility)
     private static let diskCacheDirectory: URL = {
@@ -1755,7 +1762,7 @@ struct BeansHideNavigationBarModifier: ViewModifier {
     @ViewBuilder
     func body(content: Content) -> some View {
         if #available(iOS 16, *) {
-            content.navigationBarHidden(true)
+            content.toolbar(.hidden, for: .navigationBar)
         } else {
             content.navigationBarHidden(true)
         }
@@ -1767,3 +1774,41 @@ extension View {
         modifier(BeansHideNavigationBarModifier())
     }
 }
+/// 左边缘右滑返回：导航栏隐藏时系统手势会被禁用，这里重新启用
+/// interactivePopGestureRecognizer，并只在有上一页时放行。
+struct BeansEdgeSwipeBackConfigurator: UIViewControllerRepresentable {
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        weak var navigationController: UINavigationController?
+        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            (navigationController?.viewControllers.count ?? 0) > 1
+        }
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                               shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+            false
+        }
+    }
+    func makeCoordinator() -> Coordinator { Coordinator() }
+    func makeUIViewController(context: Context) -> UIViewController {
+        let controller = UIViewController()
+        controller.view.isUserInteractionEnabled = false
+        DispatchQueue.main.async { configure(from: controller, context: context) }
+        return controller
+    }
+    func updateUIViewController(_ controller: UIViewController, context: Context) {
+        DispatchQueue.main.async { configure(from: controller, context: context) }
+    }
+    private func configure(from controller: UIViewController, context: Context) {
+        var current: UIViewController? = controller
+        var found: UINavigationController?
+        while let node = current {
+            if let nav = node as? UINavigationController { found = nav; break }
+            if let nav = node.navigationController { found = nav; break }
+            current = node.parent
+        }
+        guard let nav = found, let gesture = nav.interactivePopGestureRecognizer else { return }
+        context.coordinator.navigationController = nav
+        gesture.isEnabled = true
+        gesture.delegate = context.coordinator
+    }
+}
+

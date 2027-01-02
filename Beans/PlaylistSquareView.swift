@@ -69,12 +69,7 @@ struct PlaylistSquareView: View {
                     GlassBackdrop(customColor: theme.backgroundSyncAll ? theme.customBackground : nil)
                 }
 
-                VStack(spacing: 0) {
-                    headerTitle
-                        .padding(.horizontal, 16)
-                        .padding(.top, 2)
-                        .padding(.bottom, 12)
-
+                ZStack(alignment: .top) {
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 16) {
 
@@ -108,10 +103,15 @@ struct PlaylistSquareView: View {
                             Color.clear.frame(height: 100)
                         }
                         .padding(.horizontal, 16)
-                        .padding(.top, 2)
+                        .padding(.top, 66)
                     }
                     .beansScrollIndicatorsHidden()
                     .beansTabBarScrollDirection(source: "playlists")
+
+                    // 悬浮透明玻璃头：左圆 + 短搜索框，内容从底下滚过透出
+                    headerTitle
+                        .padding(.horizontal, 16)
+                        .padding(.top, 2)
                 }
             }
             .task(id: "\(source.rawValue)-\(selectedCategory)") {
@@ -168,6 +168,8 @@ struct PlaylistSquareView: View {
             .accessibilityLabel(LocalizedStringKey(source.rawValue))
 
             playlistSearchField
+                .frame(maxWidth: 230)
+            Spacer(minLength: 0)
         }
     }
 

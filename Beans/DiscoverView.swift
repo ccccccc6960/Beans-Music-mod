@@ -1948,6 +1948,7 @@ struct BeansImmersiveChartView: View {
     @State private var searchText = ""
     @State private var isStarred = false
     @State private var isRefreshing = false
+    @State private var descriptionExpanded = false
 
     private var filteredTracks: [Song] {
         let kw = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -2005,7 +2006,7 @@ struct BeansImmersiveChartView: View {
             }
             backButton
         }
-        .ignoresSafeArea(.container, edges: .top)
+        .ignoresSafeArea(edges: .top)
         .navigationBarBackButtonHidden(true)
         .beansHideNavigationBar()
     }
@@ -2031,33 +2032,37 @@ struct BeansImmersiveChartView: View {
     }
 
     private var hero: some View {
-        GeometryReader { geo in
-            ZStack(alignment: .bottom) {
-                CoverImage(url: coverURL ?? tracks.first?.coverURL,
-                           song: coverURL == nil ? tracks.first : nil,
-                           size: geo.size.width, aspectRatio: 1, cornerRadius: 0)
-                    .frame(width: geo.size.width, height: geo.size.width * 1.06)
-                    .clipped()
-                LinearGradient(colors: [.clear, Color(red: 0.13, green: 0.08, blue: 0.05).opacity(0.55), Color(red: 0.13, green: 0.08, blue: 0.05)],
-                               startPoint: .center, endPoint: .bottom)
-                VStack(spacing: 5) {
-                    Text(title)
-                        .font(BeansFont.appFont(28, .bold))
-                        .foregroundStyle(.white)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.center)
-                    Text(platform)
-                        .font(BeansFont.appFont(15.5, .medium))
-                        .foregroundStyle(.white.opacity(0.92))
-                    Text(metaText)
-                        .font(BeansFont.appFont(13))
-                        .foregroundStyle(.white.opacity(0.75))
+        VStack(spacing: 0) {
+            GeometryReader { geo in
+                ZStack(alignment: .bottom) {
+                    CoverImage(url: coverURL ?? tracks.first?.coverURL,
+                               song: coverURL == nil ? tracks.first : nil,
+                               size: geo.size.width * 0.98, aspectRatio: 1 / 0.98, cornerRadius: 0)
+                        .frame(width: geo.size.width, height: geo.size.width * 0.98)
+                        .clipped()
+                    LinearGradient(colors: [.clear, Color(red: 0.13, green: 0.08, blue: 0.05).opacity(0.35), Color(red: 0.13, green: 0.08, blue: 0.05)],
+                                   startPoint: UnitPoint(x: 0.5, y: 0.62), endPoint: .bottom)
                 }
-                .padding(.horizontal, 24)
-                .padding(.bottom, 18)
             }
+            .frame(height: UIScreen.main.bounds.width * 0.98)
+            // 标题在封面下方深色区，不压图
+            VStack(spacing: 4) {
+                Text(title)
+                    .font(BeansFont.appFont(26, .bold))
+                    .foregroundStyle(.white)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.center)
+                Text(platform)
+                    .font(BeansFont.appFont(15, .medium))
+                    .foregroundStyle(.white.opacity(0.92))
+                Text(metaText)
+                    .font(BeansFont.appFont(12.5))
+                    .foregroundStyle(.white.opacity(0.72))
+            }
+            .padding(.horizontal, 24)
+            .padding(.top, 2)
+            .padding(.bottom, 14)
         }
-        .frame(height: UIScreen.main.bounds.width * 1.06)
     }
 
     private var controls: some View {
@@ -2074,10 +2079,10 @@ struct BeansImmersiveChartView: View {
             } label: {
                 HStack(spacing: 10) {
                     Image(systemName: "play.fill")
-                    Text("播放").font(BeansFont.appFont(17, .semibold))
+                    Text("播放").font(BeansFont.appFont(16, .semibold))
                 }
                 .foregroundStyle(.black)
-                .frame(width: 148, height: 50)
+                .frame(width: 140, height: 48)
                 .background(Capsule().fill(Color.white))
             }
             circleButton(isRefreshing ? "arrow.triangle.2.circlepath" : "arrow.down") {
@@ -2093,7 +2098,7 @@ struct BeansImmersiveChartView: View {
             Image(systemName: icon)
                 .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(.white)
-                .frame(width: 50, height: 50)
+                .frame(width: 48, height: 48)
                 .background(Circle().fill(Color.white.opacity(0.14)))
         }
     }
@@ -2101,10 +2106,22 @@ struct BeansImmersiveChartView: View {
     private var descriptionView: some View {
         VStack(alignment: .leading, spacing: 18) {
             if !description.isEmpty {
-                Text(description)
-                    .font(BeansFont.appFont(14.5))
-                    .foregroundStyle(.white.opacity(0.82))
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                let isLong = description.count > 90
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(description)
+                        .font(BeansFont.appFont(14))
+                        .foregroundStyle(.white.opacity(0.82))
+                        .lineLimit(descriptionExpanded ? nil : 2)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if isLong {
+                        Button(descriptionExpanded ? "收起" : "更多") {
+                            withAnimation(.easeInOut(duration: 0.22)) { descriptionExpanded.toggle() }
+                        }
+                        .font(BeansFont.appFont(14, .semibold))
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                    }
+                }
             }
             Divider().overlay(Color.white.opacity(0.18))
         }
@@ -2142,11 +2159,11 @@ struct BeansImmersiveChartView: View {
                     player.play(songs: filteredTracks, startAt: index)
                 } label: {
                     HStack(spacing: 14) {
-                        CoverImage(url: song.coverURL, song: song, size: 50, cornerRadius: 8)
+                        CoverImage(url: song.coverURL, song: song, size: 48, cornerRadius: 8)
                         VStack(alignment: .leading, spacing: 4) {
                             HStack(spacing: 7) {
                                 Text(song.name)
-                                    .font(BeansFont.appFont(15.5, .medium))
+                                    .font(BeansFont.appFont(15, .medium))
                                     .foregroundStyle(.white)
                                     .lineLimit(1)
                                 if song.isVIP {
@@ -2172,7 +2189,7 @@ struct BeansImmersiveChartView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                Divider().overlay(Color.white.opacity(0.12)).padding(.leading, 82)
+                Divider().overlay(Color.white.opacity(0.12)).padding(.leading, 80)
             }
             if filteredTracks.isEmpty {
                 Text(tracks.isEmpty ? emptyText : "没有找到匹配的歌曲")
@@ -2341,7 +2358,7 @@ struct DailySongsSheet: View {
             }
             backButton
         }
-        .ignoresSafeArea(.container, edges: .top)
+        .ignoresSafeArea(edges: .top)
         .navigationBarBackButtonHidden(true)
         .beansHideNavigationBar()
         .task { await refreshDailySongs() }
@@ -2361,30 +2378,33 @@ struct DailySongsSheet: View {
     }
 
     private var hero: some View {
-        GeometryReader { geo in
-            ZStack(alignment: .bottom) {
-                if let heroSong {
-                    CoverImage(url: heroSong.coverURL, song: heroSong, size: geo.size.width, aspectRatio: 1, cornerRadius: 0)
-                        .frame(width: geo.size.width, height: geo.size.width * 1.06)
-                        .clipped()
+        VStack(spacing: 0) {
+            GeometryReader { geo in
+                ZStack(alignment: .bottom) {
+                    if let heroSong {
+                        CoverImage(url: heroSong.coverURL, song: heroSong, size: geo.size.width * 0.98, aspectRatio: 1 / 0.98, cornerRadius: 0)
+                            .frame(width: geo.size.width, height: geo.size.width * 0.98)
+                            .clipped()
+                    }
+                    LinearGradient(colors: [.clear, Color(red: 0.13, green: 0.08, blue: 0.05).opacity(0.35), Color(red: 0.13, green: 0.08, blue: 0.05)],
+                                   startPoint: UnitPoint(x: 0.5, y: 0.62), endPoint: .bottom)
                 }
-                LinearGradient(colors: [.clear, Color(red: 0.13, green: 0.08, blue: 0.05).opacity(0.55), Color(red: 0.13, green: 0.08, blue: 0.05)],
-                               startPoint: .center, endPoint: .bottom)
-                VStack(spacing: 5) {
-                    Text("今日推荐")
-                        .font(BeansFont.appFont(28, .bold))
-                        .foregroundStyle(.white)
-                    Text(source.rawValue)
-                        .font(BeansFont.appFont(15.5, .medium))
-                        .foregroundStyle(.white.opacity(0.92))
-                    Text("\(displayedSongs.count) 首")
-                        .font(BeansFont.appFont(13))
-                        .foregroundStyle(.white.opacity(0.75))
-                }
-                .padding(.bottom, 18)
             }
+            .frame(height: UIScreen.main.bounds.width * 0.98)
+            VStack(spacing: 4) {
+                Text("今日推荐")
+                    .font(BeansFont.appFont(26, .bold))
+                    .foregroundStyle(.white)
+                Text(source.rawValue)
+                    .font(BeansFont.appFont(15, .medium))
+                    .foregroundStyle(.white.opacity(0.92))
+                Text("\(displayedSongs.count) 首")
+                    .font(BeansFont.appFont(12.5))
+                    .foregroundStyle(.white.opacity(0.72))
+            }
+            .padding(.top, 2)
+            .padding(.bottom, 14)
         }
-        .frame(height: UIScreen.main.bounds.width * 1.06)
     }
 
     private var controls: some View {
@@ -2401,10 +2421,10 @@ struct DailySongsSheet: View {
             } label: {
                 HStack(spacing: 10) {
                     Image(systemName: "play.fill")
-                    Text("播放").font(BeansFont.appFont(17, .semibold))
+                    Text("播放").font(BeansFont.appFont(16, .semibold))
                 }
                 .foregroundStyle(.black)
-                .frame(width: 148, height: 50)
+                .frame(width: 140, height: 48)
                 .background(Capsule().fill(Color.white))
             }
             circleButton(isRefreshing ? "arrow.triangle.2.circlepath" : "arrow.down") {
@@ -2420,7 +2440,7 @@ struct DailySongsSheet: View {
             Image(systemName: icon)
                 .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(.white)
-                .frame(width: 50, height: 50)
+                .frame(width: 48, height: 48)
                 .background(Circle().fill(Color.white.opacity(0.14)))
         }
     }
@@ -2431,7 +2451,7 @@ struct DailySongsSheet: View {
                 Text(refreshError).font(BeansFont.appFont(13)).foregroundStyle(.red)
             }
             Text("根据你的听歌偏好，每天为你整理一组推荐歌曲。")
-                .font(BeansFont.appFont(14.5))
+                .font(BeansFont.appFont(14))
                 .foregroundStyle(.white.opacity(0.82))
                 .frame(maxWidth: .infinity, alignment: .leading)
             Divider().overlay(Color.white.opacity(0.18))
@@ -2470,11 +2490,11 @@ struct DailySongsSheet: View {
                     player.play(songs: filteredSongs, startAt: index)
                 } label: {
                     HStack(spacing: 14) {
-                        CoverImage(url: song.coverURL, song: song, size: 50, cornerRadius: 8)
+                        CoverImage(url: song.coverURL, song: song, size: 48, cornerRadius: 8)
                         VStack(alignment: .leading, spacing: 4) {
                             HStack(spacing: 7) {
                                 Text(song.name)
-                                    .font(BeansFont.appFont(15.5, .medium))
+                                    .font(BeansFont.appFont(15, .medium))
                                     .foregroundStyle(.white)
                                     .lineLimit(1)
                                 if song.isVIP {
@@ -2500,7 +2520,7 @@ struct DailySongsSheet: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                Divider().overlay(Color.white.opacity(0.12)).padding(.leading, 82)
+                Divider().overlay(Color.white.opacity(0.12)).padding(.leading, 80)
             }
             if filteredSongs.isEmpty {
                 Text("没有找到匹配的歌曲")

@@ -562,10 +562,16 @@ enum LyricParser {
                 if lines.isEmpty {
                     lines = timed
                 } else {
+                    // 双指针就近匹配且不复用同一逐字行，避免字符错位/重复挂载
+                    var cursor = 0
                     for index in lines.indices {
-                        guard let match = timed.min(by: { abs($0.time - lines[index].time) < abs($1.time - lines[index].time) }),
-                              abs(match.time - lines[index].time) < 0.35 else { continue }
-                        lines[index].words = match.words
+                        while cursor + 1 < timed.count,
+                              abs(timed[cursor + 1].time - lines[index].time) <= abs(timed[cursor].time - lines[index].time) {
+                            cursor += 1
+                        }
+                        guard cursor < timed.count, abs(timed[cursor].time - lines[index].time) < 0.35 else { continue }
+                        lines[index].words = timed[cursor].words
+                        cursor += 1
                     }
                 }
             }
@@ -582,11 +588,16 @@ enum LyricParser {
     private static func mergeTranslation(_ lines: inout [LyricLine], raw: String?) {
         guard let raw, !raw.isEmpty else { return }
         let trans = parseCore(raw, offset: declaredOffsetSeconds(in: raw))
+        var cursor = 0
         for i in lines.indices {
-            if let match = trans.min(by: { abs($0.time - lines[i].time) < abs($1.time - lines[i].time) }),
-               abs(match.time - lines[i].time) < 0.35, !match.text.isEmpty {
-                lines[i].translation = match.text
+            while cursor + 1 < trans.count,
+                  abs(trans[cursor + 1].time - lines[i].time) <= abs(trans[cursor].time - lines[i].time) {
+                cursor += 1
             }
+            guard cursor < trans.count, abs(trans[cursor].time - lines[i].time) < 0.35,
+                  !trans[cursor].text.isEmpty else { continue }
+            lines[i].translation = trans[cursor].text
+            cursor += 1
         }
     }
 
