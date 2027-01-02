@@ -734,23 +734,46 @@ struct BeansSheetModifier: ViewModifier {
 // 旧系统直接不用，避免厚磨砂带。
 struct BeansTopScrollEdgeModifier: ViewModifier {
     var fadeLength: CGFloat = 20
+    @Environment(\.colorScheme) private var colorScheme
     @ViewBuilder
     func body(content: Content) -> some View {
+        // 顶部渐变 overlay：只在最顶上约 90pt（含状态栏区），最顶最浓、
+        // 往下渐变到透明，内容上滑从顶部下滚时在渐变下模糊淡出、越往下越清楚。
+        // 无硬边、不挡触摸；iOS 26 再叠系统原生 soft scroll edge。
+        let overlaid = content.overlay(alignment: .top) {
+            ZStack {
+                Rectangle()
+                    .fill(.ultraThinMaterial)
+                    .mask {
+                        LinearGradient(
+                            stops: [
+                                Gradient.Stop(color: .black, location: 0),
+                                Gradient.Stop(color: .black.opacity(0.55), location: 0.45),
+                                Gradient.Stop(color: .clear, location: 1)
+                            ],
+                            startPoint: .top, endPoint: .bottom
+                        )
+                    }
+                LinearGradient(
+                    stops: [
+                        Gradient.Stop(color: Color(uiColor: .systemBackground).opacity(0.85), location: 0),
+                        Gradient.Stop(color: Color(uiColor: .systemBackground).opacity(0.35), location: 0.55),
+                        Gradient.Stop(color: Color(uiColor: .systemBackground).opacity(0), location: 1)
+                    ],
+                    startPoint: .top, endPoint: .bottom
+                )
+            }
+            .frame(height: 90)
+            .frame(maxWidth: .infinity)
+            .ignoresSafeArea(edges: .top)
+            .allowsHitTesting(false)
+        }
         if #available(iOS 26, *) {
-            // 单独挂 scrollEdgeEffectStyle 在没有顶栏的页面基本看不出来：
-            // 系统需要一个它认的 bar 来锚定渐变。加一条极矮的透明 safeAreaBar
-            // （系统原生机制，不是自绘磨砂带），soft 渐变就会在最顶上一小段
-            // 明显朦胧、往下越来越清楚。bar 高 12pt，内容只下移这么多。
-            content
+            overlaid
                 .scrollEdgeEffectStyle(.soft, for: .top)
                 .scrollEdgeEffectHidden(false, for: .top)
-                .safeAreaBar(edge: .top, spacing: 0) {
-                    Color.clear
-                        .frame(height: 12)
-                        .allowsHitTesting(false)
-                }
         } else {
-            content
+            overlaid
         }
     }
 }

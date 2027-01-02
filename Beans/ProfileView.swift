@@ -896,11 +896,7 @@ struct SettingsView: View {
     @AppStorage("beans.immersiveDetailInterface") private var immersiveDetailInterface = true
     @AppStorage("beans.lockScreenImmersiveCover") private var lockScreenImmersiveCover = false
     @AppStorage("beans.liquidContainerColorHex") private var liquidContainerColorHex = ""
-    @AppStorage("beans.showExclusiveBadge") private var showExclusiveBadge = true
-    @AppStorage("beans.showDeveloperTools") private var showDeveloperTools = false
     @AppStorage("beans.audio.mixothers.v1") private var mixesWithOthers = false
-    @AppStorage("beans.nowPlaying.enabled.v1") private var nowPlayingEnabled = true
-    @AppStorage(BeansLiveActivityLyricsKey.liveActivity) private var liveActivityLyricsEnabled = false
     @AppStorage("beans.audioQuality") private var playbackAudioQualityRaw = BeansAudioQuality.hires.rawValue
     @AppStorage(PlayerManager.autoCrossPlatformFallbackKey) private var autoCrossPlatformFallback = true
     @AppStorage(PlayerManager.playbackSourcePreferenceKey) private var playbackSourcePreferenceRaw = PlaybackSourcePreference.automatic.rawValue
@@ -2810,58 +2806,6 @@ struct SettingsView: View {
 
                 Divider().overlay(Color.beansComment.opacity(0.15))
 
-                Toggle(isOn: $nowPlayingEnabled) {
-                    HStack(spacing: 12) {
-                        Image(systemName: "lock.iphone")
-                            .font(.system(size: 14))
-                            .foregroundStyle(Color.beansAmber)
-                            .frame(width: 28)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(beansLocalized("显示锁屏与灵动岛播放器", "Show Lock Screen and Dynamic Island player"))
-                                .font(BeansFont.appFont(15))
-                                .foregroundStyle(Color.beansLabel)
-                        }
-                    }
-                }
-                .toggleStyle(.switch)
-                .tint(Color.beansAmber)
-                .onChange(of: nowPlayingEnabled) { value in
-                    player.setNowPlayingEnabled(value)
-                }
-
-                Divider().overlay(Color.beansComment.opacity(0.15))
-
-                Toggle(isOn: $liveActivityLyricsEnabled) {
-                    HStack(spacing: 12) {
-                        Image(systemName: "waveform.circle.fill")
-                            .font(.system(size: 14))
-                            .foregroundStyle(Color.beansAmber)
-                            .frame(width: 28)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(beansLocalized("灵动岛歌词", "Dynamic Island lyrics"))
-                                .font(BeansFont.appFont(15))
-                                .foregroundStyle(Color.beansLabel)
-                            Text(beansLocalized(
-                                "在灵动岛和锁屏实时活动显示当前歌词（iOS 16.2 以上）",
-                                "Shows the current lyric in the Dynamic Island and Lock Screen Live Activity (iOS 16.2+)."
-                            ))
-                            .font(BeansFont.appFont(11))
-                            .foregroundStyle(Color.beansComment)
-                        }
-                    }
-                }
-                .toggleStyle(.switch)
-                .tint(Color.beansAmber)
-                .onChange(of: liveActivityLyricsEnabled) { _ in
-                    BeansLiveActivityLyricsManager.shared.refreshSettings()
-                }
-
-                Divider().overlay(Color.beansComment.opacity(0.15))
-
-                Toggle(isOn: $showExclusiveBadge) { Text("显示专属标识").font(BeansFont.appFont(15)) }.tint(Color.beansAmber)
-                Divider().overlay(Color.beansComment.opacity(0.15))
-                Toggle(isOn: $showDeveloperTools) { Text("显示开发者工具").font(BeansFont.appFont(15)) }.tint(Color.beansAmber)
-                Divider().overlay(Color.beansComment.opacity(0.15))
                 Toggle(isOn: $autoResumeLastPlayback) {
                     HStack(spacing: 12) {
                         Image(systemName: "play.square.stack.fill")

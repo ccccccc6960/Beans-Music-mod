@@ -2048,14 +2048,30 @@ struct BeansImmersiveChartView: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            LinearGradient(
-                stops: [
-                    Gradient.Stop(color: backgroundTop, location: 0),
-                    Gradient.Stop(color: backgroundMid, location: 0.42),
-                    Gradient.Stop(color: backgroundBottom, location: 1)
-                ],
-                startPoint: .top, endPoint: .bottom
-            )
+ZStack {
+                // 整页背景 = 封面模糊放大图 + 同色相深色 overlay 渐变，
+                // 整页都是封面色调，绝无纯黑下半截；取色失败也靠模糊封面。
+                LinearGradient(
+                    stops: [
+                        Gradient.Stop(color: backgroundTop, location: 0),
+                        Gradient.Stop(color: backgroundMid, location: 0.42),
+                        Gradient.Stop(color: backgroundBottom, location: 1)
+                    ],
+                    startPoint: .top, endPoint: .bottom
+                )
+                CoverImage(url: heroCoverURL, song: coverURL == nil ? tracks.first : nil, size: 700, aspectRatio: 0.6, cornerRadius: 0)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .clipped()
+                    .scaleEffect(1.3)
+                    .blur(radius: 60)
+                LinearGradient(
+                    stops: [
+                        Gradient.Stop(color: .black.opacity(0.25), location: 0),
+                        Gradient.Stop(color: .black.opacity(0.55), location: 1)
+                    ],
+                    startPoint: .top, endPoint: .bottom
+                )
+            }
             .ignoresSafeArea()
             if loading && tracks.isEmpty {
                 VStack(spacing: 16) {
@@ -2131,23 +2147,14 @@ struct BeansImmersiveChartView: View {
                 ZStack(alignment: .top) {
                     CoverImage(url: coverURL ?? tracks.first?.coverURL,
                                song: coverURL == nil ? tracks.first : nil,
-                               size: geo.size.width * 1.08, aspectRatio: 1, cornerRadius: 0)
-                        .frame(width: geo.size.width, height: geo.size.width * 1.08)
-                        .clipped()
-                        .scaleEffect(1.18)
-                        .blur(radius: 48)
-                        .opacity(0.55)
-                    CoverImage(url: coverURL ?? tracks.first?.coverURL,
-                               song: coverURL == nil ? tracks.first : nil,
                                size: geo.size.width * 0.98, aspectRatio: 1 / 0.98, cornerRadius: 0)
                         .frame(width: geo.size.width, height: geo.size.width * 0.98)
                         .clipped()
                     LinearGradient(
                         stops: [
-                            Gradient.Stop(color: .clear, location: 0.42),
-                            Gradient.Stop(color: backgroundBottom.opacity(0.20), location: 0.68),
-                            Gradient.Stop(color: backgroundBottom.opacity(0.45), location: 0.88),
-                            Gradient.Stop(color: backgroundBottom.opacity(0.60), location: 1)
+                            Gradient.Stop(color: .clear, location: 0.45),
+                            Gradient.Stop(color: .black.opacity(0.18), location: 0.75),
+                            Gradient.Stop(color: .black.opacity(0.35), location: 1)
                         ],
                         startPoint: .top, endPoint: .bottom
                     )
@@ -2157,8 +2164,8 @@ struct BeansImmersiveChartView: View {
                     LinearGradient(
                         stops: [
                             Gradient.Stop(color: .white, location: 0),
-                            Gradient.Stop(color: .white, location: 0.52),
-                            Gradient.Stop(color: .white.opacity(0.62), location: 0.76),
+                            Gradient.Stop(color: .white, location: 0.45),
+                            Gradient.Stop(color: .white.opacity(0.55), location: 0.72),
                             Gradient.Stop(color: .clear, location: 1)
                         ],
                         startPoint: .top, endPoint: .bottom
@@ -2473,14 +2480,30 @@ struct DailySongsSheet: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            LinearGradient(
-                stops: [
-                    Gradient.Stop(color: backgroundTop, location: 0),
-                    Gradient.Stop(color: backgroundMid, location: 0.42),
-                    Gradient.Stop(color: backgroundBottom, location: 1)
-                ],
-                startPoint: .top, endPoint: .bottom
-            )
+ZStack {
+                // 整页背景 = 封面模糊放大图 + 同色相深色 overlay 渐变，
+                // 整页都是封面色调，绝无纯黑下半截；取色失败也靠模糊封面。
+                LinearGradient(
+                    stops: [
+                        Gradient.Stop(color: backgroundTop, location: 0),
+                        Gradient.Stop(color: backgroundMid, location: 0.42),
+                        Gradient.Stop(color: backgroundBottom, location: 1)
+                    ],
+                    startPoint: .top, endPoint: .bottom
+                )
+                CoverImage(url: heroSong?.coverURL, song: heroSong, size: 700, aspectRatio: 0.6, cornerRadius: 0)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .clipped()
+                    .scaleEffect(1.3)
+                    .blur(radius: 60)
+                LinearGradient(
+                    stops: [
+                        Gradient.Stop(color: .black.opacity(0.25), location: 0),
+                        Gradient.Stop(color: .black.opacity(0.55), location: 1)
+                    ],
+                    startPoint: .top, endPoint: .bottom
+                )
+            }
             .ignoresSafeArea()
             if displayedSongs.isEmpty {
                 EmptyStateView(icon: "sparkles", text: "今日推荐加载中，请稍后重试")
@@ -2532,22 +2555,15 @@ struct DailySongsSheet: View {
                 // 与榜单/歌手等沉浸页一致：封面长渐隐融合进封面色渐变背景。
                 ZStack(alignment: .top) {
                     if let heroSong {
-                        CoverImage(url: heroSong.coverURL, song: heroSong, size: geo.size.width * 1.08, aspectRatio: 1, cornerRadius: 0)
-                            .frame(width: geo.size.width, height: geo.size.width * 1.08)
-                            .clipped()
-                            .scaleEffect(1.18)
-                            .blur(radius: 48)
-                            .opacity(0.55)
                         CoverImage(url: heroSong.coverURL, song: heroSong, size: geo.size.width * 0.98, aspectRatio: 1 / 0.98, cornerRadius: 0)
                             .frame(width: geo.size.width, height: geo.size.width * 0.98)
                             .clipped()
                     }
                     LinearGradient(
                         stops: [
-                            Gradient.Stop(color: .clear, location: 0.42),
-                            Gradient.Stop(color: backgroundBottom.opacity(0.20), location: 0.68),
-                            Gradient.Stop(color: backgroundBottom.opacity(0.45), location: 0.88),
-                            Gradient.Stop(color: backgroundBottom.opacity(0.60), location: 1)
+                            Gradient.Stop(color: .clear, location: 0.45),
+                            Gradient.Stop(color: .black.opacity(0.18), location: 0.75),
+                            Gradient.Stop(color: .black.opacity(0.35), location: 1)
                         ],
                         startPoint: .top, endPoint: .bottom
                     )
@@ -2557,8 +2573,8 @@ struct DailySongsSheet: View {
                     LinearGradient(
                         stops: [
                             Gradient.Stop(color: .white, location: 0),
-                            Gradient.Stop(color: .white, location: 0.52),
-                            Gradient.Stop(color: .white.opacity(0.62), location: 0.76),
+                            Gradient.Stop(color: .white, location: 0.45),
+                            Gradient.Stop(color: .white.opacity(0.55), location: 0.72),
                             Gradient.Stop(color: .clear, location: 1)
                         ],
                         startPoint: .top, endPoint: .bottom

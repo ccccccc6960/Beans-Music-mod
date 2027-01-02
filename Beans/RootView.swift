@@ -455,7 +455,7 @@ struct RootView: View {
 
                     collapsedCircleButton(
                         icon: "magnifyingglass",
-                        tint: selection == .search ? Color.red : Color.primary,
+                        tint: selection == .search ? Color.red : Color.secondary,
                         label: "搜索"
                     ) {
                         BeansHaptics.select()
@@ -486,7 +486,7 @@ struct RootView: View {
     ) -> some View {
         Button(action: action) {
             Image(systemName: icon)
-                .font(.system(size: 22, weight: .semibold))
+                .font(.system(size: 21, weight: .medium))
                 .foregroundStyle(tint)
                 .frame(width: 56, height: 56)
                 .background {
@@ -1250,12 +1250,11 @@ private struct ClearSheetBackground: ViewModifier {
 
 /// iOS 26 液态玻璃底栏（系统 tabBar 已隐藏，TabView 只管内容与 selection）。
 /// - 展开：上播放条（有歌时一整条）+ 下一体胶囊（主页/精选/歌单/我的/搜索同一胶囊，
-///   选中红色、未选黑色）。
+///   选中红色、未选灰色细线条图标）。
 /// - 收起：左圆（当前页图标，点按展开）+ 中间播放条胶囊 + 右圆搜索，三块完全分开、
 ///   间隔 10pt，封面不压左圆，搜索独立成圆。
 /// 两态在同一个 GlassEffectContainer 里，用 glassEffectID 让一体胶囊形变成左圆、
-/// 播放条保持同一块玻璃，自然过渡。材质是系统 glassEffect 液态玻璃叠原生磨砂层，
-/// 尺寸/不透明感按系统原生 tab bar。
+/// 播放条保持同一块玻璃，自然过渡。材质是纯系统 glassEffect 液态玻璃，尺寸按系统原生 tab bar。
 /// 滚动方向由 BeansTabBarMinimizeController 驱动：上滑收起、下滑/回顶展开、切页先展开。
 @available(iOS 26.0, *)
 private struct BeansLiquidBottomBar: View {
@@ -1276,6 +1275,17 @@ private struct BeansLiquidBottomBar: View {
 
     /// 无歌时不收起（收起中间没有播放条会成空）。
     private var isExpanded: Bool { minimize.isExpanded || !hasSong }
+
+    /// 原生细线条图标（非 filled），与系统 tab bar 一致。
+    private func thinIcon(for tab: RootTab) -> String {
+        switch tab {
+        case .discover: return "house"
+        case .playlists: return "square.grid.2x2"
+        case .library: return "music.note.list"
+        case .profile: return "person"
+        case .search: return "magnifyingglass"
+        }
+    }
 
     var body: some View {
         GlassEffectContainer(spacing: 10) {
@@ -1332,8 +1342,8 @@ private struct BeansLiquidBottomBar: View {
                         .scaledToFit()
                         .frame(width: 22, height: 22)
                 } else {
-                    Image(systemName: tab.icon(for: iconStyle))
-                        .font(.system(size: 22, weight: .semibold))
+                    Image(systemName: thinIcon(for: tab))
+                        .font(.system(size: 21, weight: .medium))
                 }
                 if labelsVisible {
                     Text(LocalizedStringKey(tab.title))
@@ -1341,15 +1351,13 @@ private struct BeansLiquidBottomBar: View {
                         .lineLimit(1)
                 }
             }
-            .foregroundStyle(isSelected ? Color.red : Color.primary)
+            .foregroundStyle(isSelected ? Color.red : Color.secondary)
             .frame(maxWidth: .infinity)
             .frame(height: labelsVisible ? 54 : 48)
             .background {
                 if isSelected {
                     Capsule(style: .continuous)
-                        .fill(colorScheme == .dark
-                              ? Color.white.opacity(0.12)
-                              : Color.black.opacity(0.07))
+                        .fill(Color.red.opacity(colorScheme == .dark ? 0.22 : 0.12))
                         .matchedGeometryEffect(id: "beans.tabSelection", in: selectionNamespace)
                 }
             }
@@ -1372,7 +1380,7 @@ private struct BeansLiquidBottomBar: View {
     private var collapsedBar: some View {
         HStack(spacing: 10) {
             circleButton(
-                icon: selection.icon(for: iconStyle),
+                icon: thinIcon(for: selection),
                 tint: Color.red,
                 label: LocalizedStringKey(selection.title)
             ) {
@@ -1433,10 +1441,9 @@ private struct BeansLiquidBottomBar: View {
     }
 }
 
-/// 底栏表面：系统 glassEffect 液态玻璃 + 原生 tab bar 那种磨砂不透明感。
-/// 纯 glassEffect 太清透，下面的内容会扭曲透出来，不像原生底栏；
-/// 所以在玻璃上垫一层 regularMaterial + 系统背景色半透明，内容只隐约透，
-/// 再加细描边和轻阴影。用户关掉液态玻璃时只留磨砂层。
+/// 底栏表面：纯系统 glassEffect 液态玻璃，只垫极淡 tint（≤0.08）保可读，
+/// 不再垫 regularMaterial/背景色磨砂实底（那会成实白一坨、没液态感）。
+/// 用户关掉液态玻璃时退回 ultraThinMaterial。
 @available(iOS 26.0, *)
 private struct BeansLiquidSurface<S: InsettableShape>: ViewModifier {
     let shape: S
@@ -1445,15 +1452,11 @@ private struct BeansLiquidSurface<S: InsettableShape>: ViewModifier {
 
     @ViewBuilder
     func body(content: Content) -> some View {
-        let frosted = content
+        let base = content
             .background {
-                ZStack {
-                    shape.fill(.regularMaterial)
-                    shape.fill(Color(uiColor: .systemBackground)
-                        .opacity(colorScheme == .dark ? 0.42 : 0.45))
-                }
-                .shadow(color: .black.opacity(colorScheme == .dark ? 0.35 : 0.14),
-                        radius: 14, y: 5)
+                shape.fill((colorScheme == .dark ? Color.black : Color.white).opacity(0.06))
+                    .shadow(color: .black.opacity(colorScheme == .dark ? 0.30 : 0.12),
+                            radius: 14, y: 5)
             }
             .overlay {
                 shape.strokeBorder(
@@ -1463,9 +1466,9 @@ private struct BeansLiquidSurface<S: InsettableShape>: ViewModifier {
                 .allowsHitTesting(false)
             }
         if disableLiquidGlass {
-            frosted
+            base.background { shape.fill(.ultraThinMaterial) }
         } else {
-            frosted.glassEffect(.regular.interactive(), in: shape)
+            base.glassEffect(.regular.interactive(), in: shape)
         }
     }
 }

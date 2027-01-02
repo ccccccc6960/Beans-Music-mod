@@ -17,6 +17,8 @@ struct BeansApp: App {
     init() {
         // 主页暂停只应在设置页打开期间生效，避免异常退出后把暂停状态永久写入本地。
         UserDefaults.standard.set(false, forKey: "beans.pauseHomeRendering")
+        // 锁屏播放器设置行已删，系统 Now Playing 始终开启。
+        UserDefaults.standard.set(true, forKey: "beans.nowPlaying.enabled.v1")
         // 刷新率默认跟随系统，强制高刷新率由独立开关控制。
         HighRefreshKeeper.registerDefaults()
         HighRefreshKeeper.shared.configureFromDefaults()
@@ -71,7 +73,6 @@ struct BeansApp: App {
             }
             .onAppear {
                 BeansCarPlayCoordinator.shared.configure(player: player)
-                BeansLiveActivityLyricsManager.shared.configure(player: player)
                 KugouDailyVIPManager.shared.runIfNeeded()
             }
             .task {
