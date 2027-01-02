@@ -1450,6 +1450,7 @@ struct SettingsView: View {
         }
         .beansScrollIndicatorsHidden()
         .beansTabBarScrollDirection(source: "profile", enabled: onClose == nil)
+        .beansTopScrollEdgeEffect()
     }
 
     private func closeSettings() {

@@ -1673,7 +1673,7 @@ final class QQMusicAPI {
             .compactMap { normalizedQQImageURL(creator[$0]) }
             .first
         let count = integerValue(item["song_cnt"] ?? item["songnum"] ?? item["total_song_num"] ?? item["song_count"])
-        return Playlist(id: id, name: trimmedName, coverURL: coverURL, trackCount: count, creatorName: creatorName, creatorAvatarURL: creatorAvatarURL, source: .qq)
+        return Playlist(id: id, name: trimmedName, coverURL: coverURL, trackCount: count, playCount: integerValue(item["listennum"] ?? item["listen_num"] ?? item["playnum"] ?? item["playCount"]), creatorName: creatorName, creatorAvatarURL: creatorAvatarURL, source: .qq)
     }
 
     private static func integerValue(_ value: Any?) -> Int {
@@ -1754,8 +1754,9 @@ final class QQMusicAPI {
         let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard id > 0, !trimmedName.isEmpty else { return nil }
         let cover = normalizedQQImageURL(item["imgurl"] ?? item["picurl"] ?? item["pic_url"] ?? item["logo"] ?? item["cover"])
-        let count = integerValue(item["listennum"] ?? item["songnum"] ?? item["song_cnt"] ?? item["listen_num"])
-        return Playlist(id: id, name: trimmedName, coverURL: cover, trackCount: count, source: .qq)
+        let playCount = integerValue(item["listennum"] ?? item["listen_num"] ?? item["playnum"] ?? item["playCount"])
+        let count = integerValue(item["songnum"] ?? item["song_cnt"] ?? item["song_count"] ?? item["total_song_num"])
+        return Playlist(id: id, name: trimmedName, coverURL: cover, trackCount: count, playCount: playCount, source: .qq)
     }
 
     /// QQ 歌单广场分类，使用官网公开的 fcg 分类接口。
@@ -1923,7 +1924,7 @@ final class QQMusicAPI {
             let count = Int(html[countRange]) ?? 0
             guard !name.isEmpty else { continue }
             seen.insert(id)
-            playlists.append(Playlist(id: id, name: name, coverURL: Self.normalizedQQImageURL(image), trackCount: count, source: .qq))
+            playlists.append(Playlist(id: id, name: name, coverURL: Self.normalizedQQImageURL(image), trackCount: 0, playCount: count, source: .qq))
             if playlists.count >= max(1, limit) { break }
         }
         BeansLogger.shared.log("QQ 官网热门歌单加载完成 count=\(playlists.count) elapsed=\(Self.elapsed(startedAt))", level: playlists.isEmpty ? .warn : .info)
@@ -1977,7 +1978,7 @@ final class QQMusicAPI {
             let name = item["title"] as? String ?? ""
             let pic = Self.normalizedQQImageURL(item["cover"]) ?? Self.normalizedQQImageURL(item["pic_url"])
             let songNum = item["songnum"] as? Int ?? 0
-            playlists.append(Playlist(id: id, name: name, coverURL: pic, trackCount: songNum, source: .qq))
+            playlists.append(Playlist(id: id, name: name, coverURL: pic, trackCount: songNum, playCount: Self.integerValue(item["listennum"] ?? item["listen_num"] ?? item["playnum"]), source: .qq))
         }
         return playlists
     }

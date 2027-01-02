@@ -727,6 +727,32 @@ struct BeansSheetModifier: ViewModifier {
 
 /// 底栏展开状态：true 时 RootView 自绘一体胶囊底栏，
 /// false 时收起为左圆（当前页）+播放条+右圆（搜索）。
+// MARK: - 顶部滚动边缘磨砂渐变（scroll edge effect，iOS 15 兼容）
+struct BeansTopScrollEdgeModifier: ViewModifier {
+    var fadeLength: CGFloat = 44
+    func body(content: Content) -> some View {
+        content.overlay(alignment: .top) {
+            GeometryReader { geo in
+                let topInset = geo.safeAreaInsets.top
+                let total = topInset + fadeLength
+                let solid = total > 0 ? min(0.82, max(0.12, topInset / total)) : 0.12
+                ZStack {
+                    Rectangle().fill(.ultraThinMaterial)
+                    LinearGradient(colors: [Color.beansBackground.opacity(0.62), Color.beansBackground.opacity(0.28), Color.beansBackground.opacity(0)], startPoint: .top, endPoint: .bottom)
+                }
+                .frame(height: total)
+                .mask(LinearGradient(stops: [Gradient.Stop(color: .black, location: 0), Gradient.Stop(color: .black, location: solid), Gradient.Stop(color: .black.opacity(0.55), location: min(1, solid + 0.18)), Gradient.Stop(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
+            }
+            .allowsHitTesting(false)
+        }
+    }
+}
+extension View {
+    func beansTopScrollEdgeEffect(fadeLength: CGFloat = 44) -> some View {
+        modifier(BeansTopScrollEdgeModifier(fadeLength: fadeLength))
+    }
+}
+
 @MainActor
 final class BeansTabBarMinimizeController: ObservableObject {
     static let shared = BeansTabBarMinimizeController()

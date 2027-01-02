@@ -183,6 +183,7 @@ struct LibraryView: View {
             }
             .beansScrollIndicatorsHidden()
             .beansTabBarScrollDirection(source: "library")
+            .beansTopScrollEdgeEffect()
         }
         .task {
             source = platformPrefs.ensureVisible(source)

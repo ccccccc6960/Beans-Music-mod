@@ -107,6 +107,7 @@ struct PlaylistSquareView: View {
                     }
                     .beansScrollIndicatorsHidden()
                     .beansTabBarScrollDirection(source: "playlists")
+                    .beansTopScrollEdgeEffect()
 
                     // 悬浮透明玻璃头：左圆 + 短搜索框，内容从底下滚过透出
                     headerTitle
@@ -138,9 +139,9 @@ struct PlaylistSquareView: View {
 
     private var playlistColumns: [GridItem] {
         if usesIPadCatalogueLayout {
-            return [GridItem(.adaptive(minimum: 150, maximum: 220), spacing: 16)]
+            return [GridItem(.adaptive(minimum: 132, maximum: 180), spacing: 14)]
         }
-        return [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)]
+        return [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
     }
 
     /// 顶部一行：左上平台圆（与主页一样，点开切换平台）+ 搜索胶囊；无大标题、无头像。
@@ -273,7 +274,7 @@ struct PlaylistSquareView: View {
 
     private func playlistCard(_ playlist: Playlist, showsContainer: Bool = true) -> some View {
         VStack(alignment: .leading, spacing: 7) {
-            CoverImage(url: playlist.coverURL, size: 150, cornerRadius: isNativeClean ? 14 : 16)
+            CoverImage(url: playlist.coverURL, size: 132, cornerRadius: isNativeClean ? 14 : 16)
             Text(playlist.name)
                 .font(BeansFont.appFont(13, .medium))
                 .foregroundStyle(Color.beansLabel)
@@ -288,20 +289,14 @@ struct PlaylistSquareView: View {
                     if playlist.playCount > 0 { Text("·") }
                     Text(beansSongCountText(playlist.trackCount))
                 }
-                if !playlist.creatorName.isEmpty {
-                    if playlist.trackCount > 0 {
-                        Text("·")
-                    }
-                    Text(playlist.creatorName)
-                        .lineLimit(1)
                 }
             }
             .font(BeansFont.appFont(10.5))
             .foregroundStyle(Color.beansComment)
-            .opacity(playlist.trackCount > 0 || !playlist.creatorName.isEmpty ? 1 : 0)
+            .opacity(playlist.trackCount > 0 || playlist.playCount > 0 ? 1 : 0)
             .frame(height: 14, alignment: .leading)
         }
-        .frame(width: 150, alignment: .leading)
+        .frame(width: 132, alignment: .leading)
         .padding(isNativeClean || source == .netease ? 0 : 8)
         .background {
             if showsContainer {
@@ -322,17 +317,10 @@ struct PlaylistSquareView: View {
                     .foregroundStyle(Color.beansLabel)
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .center)
-                Text([sourceDisplayName(playlist.source), playlist.creatorName]
-                    .filter { !$0.isEmpty }
-                    .joined(separator: " · "))
-                    .font(BeansFont.appFont(12))
-                    .foregroundStyle(Color.beansComment)
-                    .lineLimit(1)
-                    .frame(maxWidth: .infinity, alignment: .center)
             }
             .frame(width: proxy.size.width, alignment: .top)
         }
-        .aspectRatio(0.78, contentMode: .fit)
+        .aspectRatio(0.84, contentMode: .fit)
         .contentShape(Rectangle())
     }
 

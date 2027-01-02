@@ -1203,7 +1203,7 @@ final class KugouMusicAPI {
                 id: id,
                 name: name,
                 coverURL: URL(string: cover),
-                trackCount: Self.int(item["songcount"] ?? item["song_count"]),
+                trackCount: Self.int(item["songcount"] ?? item["song_count"]), playCount: Self.int(item["play_count"] ?? item["playcount"] ?? item["listen_count"] ?? item["listennum"]),
                 source: .kugou
             )
         }
@@ -2381,6 +2381,7 @@ final class KugouMusicAPI {
             .replacingOccurrences(of: "{size}", with: "400")
         let count = int(raw["count"] ?? raw["song_count"] ?? raw["total"] ?? raw["file_count"] ?? raw["songcount"] ?? raw["song_num"])
         let creator = raw["creator"] as? [String: Any] ?? raw["author"] as? [String: Any] ?? [:]
+        let playCount = int(raw["play_count"] ?? raw["playcount"] ?? raw["playCount"] ?? raw["play_num"] ?? raw["listen_count"] ?? raw["listennum"] ?? raw["listen_num"])
         let creatorName = string(raw["creator_name"] ?? raw["username"] ?? raw["nickname"] ?? raw["author_name"] ?? raw["author"])
             .isEmpty ? string(creator["name"] ?? creator["nickname"] ?? creator["username"]) : string(raw["creator_name"] ?? raw["username"] ?? raw["nickname"] ?? raw["author_name"] ?? raw["author"])
         let creatorAvatar = string(raw["creator_avatar"] ?? raw["avatar"] ?? raw["avatarurl"] ?? raw["avatar_url"] ?? raw["author_pic"] ?? raw["headurl"])
@@ -2389,7 +2390,7 @@ final class KugouMusicAPI {
             id: id,
             name: name.isEmpty ? "酷狗歌单" : name,
             coverURL: URL(string: cover),
-            trackCount: count,
+            trackCount: count, playCount: playCount,
             creatorName: creatorName,
             creatorAvatarURL: creatorAvatar.isEmpty ? nil : URL(string: creatorAvatar),
             source: .kugou,

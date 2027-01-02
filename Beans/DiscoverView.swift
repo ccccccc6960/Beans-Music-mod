@@ -171,9 +171,9 @@ struct DiscoverView: View {
                                         dailySection
                                             .sectionEntrance(delay: 0)
                                     }
-                                case "新碟上架":
-                                    if source != .qq, !newAlbums.isEmpty {
-                                        newAlbumsSection
+                                case "推荐歌单", "新碟上架":
+                                    if !personalized.isEmpty {
+                                        recommendedPlaylistsSection
                                             .sectionEntrance(delay: 0.04)
                                     }
                                 case "歌手":
@@ -198,6 +198,7 @@ struct DiscoverView: View {
             }
             .beansScrollIndicatorsHidden()
             .beansTabBarScrollDirection(source: "discover")
+            .beansTopScrollEdgeEffect()
             .confirmationDialog("主页平台", isPresented: $showHomePlatformMenu, titleVisibility: .visible) {
                 homePlatformSelectionMenu
             }
@@ -543,7 +544,7 @@ struct DiscoverView: View {
                 switch key {
                 case "每日推荐":
                     loadingRecommendationSection
-                case "新碟上架":
+                case "推荐歌单", "新碟上架":
                     loadingHorizontalCoverSection(titleWidth: 116, itemSize: isNativeClean ? 148 : 124, itemCount: 4)
                 case "歌手":
                     loadingArtistSection
@@ -1549,6 +1550,70 @@ struct DiscoverView: View {
         }
     }
 
+
+    // MARK: - 推荐歌单（同平台官方推荐：封面/标题/播放量，横滑卡片点进歌单详情）
+    private var recommendedPlaylistsSection: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            SectionHeader(title: beansLocalized("推荐歌单", "Recommended Playlists"))
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(alignment: .top, spacing: 14) {
+                    ForEach(Array(personalized.prefix(18)), id: \.id) { playlist in
+                        recommendedPlaylistCard(playlist)
+                    }
+                    Color.clear.frame(width: isNativeClean ? 0 : 8, height: 1)
+                }
+                .padding(.vertical, 2)
+                .frame(height: isNativeClean ? 216 : 192)
+            }
+            .beansCompatScrollClipDisabled()
+            .padding(.trailing, isNativeClean ? -24 : 0)
+        }
+    }
+    private func recommendedPlaylistCard(_ playlist: Playlist) -> some View {
+        let side: CGFloat = isNativeClean ? 148 : 124
+        return Button {
+            BeansHaptics.tap()
+            openRoute(.playlist(playlist))
+        } label: {
+            VStack(alignment: .leading, spacing: 7) {
+                CoverImage(url: playlist.coverURL, size: side, cornerRadius: 6)
+                    .overlay(alignment: .bottomTrailing) {
+                        if playlist.playCount > 0 {
+                            HStack(spacing: 3) {
+                                Image(systemName: "play.fill").font(.system(size: 8, weight: .bold))
+                                Text(formatHomePlayCount(playlist.playCount)).font(.system(size: 11, weight: .semibold))
+                            }
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 7).padding(.vertical, 3)
+                            .background(Color.black.opacity(0.45))
+                            .clipShape(Capsule()).padding(6)
+                        }
+                    }
+                Text(playlist.name)
+                    .font(BeansFont.appFont(isNativeClean ? 14 : 12, .semibold))
+                    .foregroundStyle(Color.beansLabel)
+                    .lineLimit(2).multilineTextAlignment(.leading)
+                    .frame(width: side, height: 36, alignment: .topLeading)
+                Text(recommendedPlaylistSubtitle(playlist))
+                    .font(BeansFont.appFont(11))
+                    .foregroundStyle(Color.beansComment)
+                    .lineLimit(1)
+                    .frame(width: side, height: 14, alignment: .leading)
+            }
+            .frame(width: side, alignment: .leading)
+        }
+        .buttonStyle(GlassPressButtonStyle(scale: 0.95))
+    }
+    private func recommendedPlaylistSubtitle(_ playlist: Playlist) -> String {
+        if playlist.playCount > 0 { return "▶ " + formatHomePlayCount(playlist.playCount) + "次播放" }
+        return playlist.trackCount > 0 ? beansSongCountText(playlist.trackCount) : ""
+    }
+    private func formatHomePlayCount(_ count: Int) -> String {
+        if count >= 100_000_000 { return String(format: "%.1f亿", Double(count) / 100_000_000) }
+        if count >= 10_000 { return String(format: "%.1f万", Double(count) / 10_000) }
+        return "\(count)"
+    }
+
     // MARK: - 新碟与歌手
 
     private var newAlbumsSection: some View {
@@ -2082,7 +2147,7 @@ struct BeansImmersiveChartView: View {
                     Text("播放").font(BeansFont.appFont(16, .semibold))
                 }
                 .foregroundStyle(.black)
-                .frame(width: 140, height: 48)
+                .frame(width: 172, height: 40)
                 .background(Capsule().fill(Color.white))
             }
             circleButton(isRefreshing ? "arrow.triangle.2.circlepath" : "arrow.down") {
@@ -2424,7 +2489,7 @@ struct DailySongsSheet: View {
                     Text("播放").font(BeansFont.appFont(16, .semibold))
                 }
                 .foregroundStyle(.black)
-                .frame(width: 140, height: 48)
+                .frame(width: 172, height: 40)
                 .background(Capsule().fill(Color.white))
             }
             circleButton(isRefreshing ? "arrow.triangle.2.circlepath" : "arrow.down") {
