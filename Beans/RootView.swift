@@ -1249,10 +1249,11 @@ private struct ClearSheetBackground: ViewModifier {
 }
 
 /// iOS 26 液态玻璃底栏（系统 tabBar 已隐藏，TabView 只管内容与 selection）。
-/// - 展开：上播放条（有歌时一整条）+ 下一体胶囊（主页/精选/歌单/我的/搜索同一胶囊，
-///   选中红色、未选灰色细线条图标）。
-/// - 收起：左圆（当前页图标，点按展开）+ 中间播放条胶囊 + 右圆搜索，三块完全分开、
-///   间隔 10pt，封面不压左圆，搜索独立成圆。
+/// - 展开：上播放条（有歌时一整条玻璃）+ 下一体液态玻璃胶囊（主页/精选/歌单/
+///   我的/搜索同一胶囊，内容透过玻璃可见；filled 实心图标约 20pt，未选黑色，
+///   选中红色实心圆底+白色图标+红色文字，照原版参考图）。
+/// - 收起：左圆（红色实心圆底白图标，当前页，点按展开）+ 中间播放条玻璃胶囊 +
+///   右圆（黑色实心圆底白放大镜），三块完全分开、间隔 10pt。
 /// 两态在同一个 GlassEffectContainer 里，用 glassEffectID 让一体胶囊形变成左圆、
 /// 播放条保持同一块玻璃，自然过渡。材质是纯系统 glassEffect 液态玻璃，尺寸按系统原生 tab bar。
 /// 滚动方向由 BeansTabBarMinimizeController 驱动：上滑收起、下滑/回顶展开、切页先展开。
@@ -1276,16 +1277,6 @@ private struct BeansLiquidBottomBar: View {
     /// 无歌时不收起（收起中间没有播放条会成空）。
     private var isExpanded: Bool { minimize.isExpanded || !hasSong }
 
-    /// 原生细线条图标（非 filled），与系统 tab bar 一致。
-    private func thinIcon(for tab: RootTab) -> String {
-        switch tab {
-        case .discover: return "house"
-        case .playlists: return "square.grid.2x2"
-        case .library: return "music.note.list"
-        case .profile: return "person"
-        case .search: return "magnifyingglass"
-        }
-    }
 
     var body: some View {
         GlassEffectContainer(spacing: 10) {
@@ -1334,33 +1325,35 @@ private struct BeansLiquidBottomBar: View {
                 selection = tab
             }
         } label: {
-            VStack(spacing: 3) {
-                if let assetName = tab.assetName(for: iconStyle) {
-                    Image(assetName)
-                        .resizable()
-                        .renderingMode(.template)
-                        .scaledToFit()
-                        .frame(width: 22, height: 22)
-                } else {
-                    Image(systemName: thinIcon(for: tab))
-                        .font(.system(size: 21, weight: .medium))
+            VStack(spacing: 2) {
+                ZStack {
+                    if isSelected {
+                        Circle()
+                            .fill(Color.red)
+                            .matchedGeometryEffect(id: "beans.tabSelection", in: selectionNamespace)
+                    }
+                    if let assetName = tab.assetName(for: iconStyle) {
+                        Image(assetName)
+                            .resizable()
+                            .renderingMode(.template)
+                            .scaledToFit()
+                            .frame(width: 20, height: 20)
+                    } else {
+                        Image(systemName: tab.icon(for: iconStyle))
+                            .font(.system(size: 20, weight: .semibold))
+                    }
                 }
+                .foregroundStyle(isSelected ? Color.white : Color.primary)
+                .frame(width: 36, height: 36)
                 if labelsVisible {
                     Text(LocalizedStringKey(tab.title))
                         .font(.system(size: 10, weight: .semibold))
                         .lineLimit(1)
+                        .foregroundStyle(isSelected ? Color.red : Color.primary)
                 }
             }
-            .foregroundStyle(isSelected ? Color.red : Color.secondary)
             .frame(maxWidth: .infinity)
-            .frame(height: labelsVisible ? 54 : 48)
-            .background {
-                if isSelected {
-                    Capsule(style: .continuous)
-                        .fill(Color.red.opacity(colorScheme == .dark ? 0.22 : 0.12))
-                        .matchedGeometryEffect(id: "beans.tabSelection", in: selectionNamespace)
-                }
-            }
+            .frame(height: labelsVisible ? 58 : 48)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -1380,8 +1373,8 @@ private struct BeansLiquidBottomBar: View {
     private var collapsedBar: some View {
         HStack(spacing: 10) {
             circleButton(
-                icon: thinIcon(for: selection),
-                tint: Color.red,
+                icon: selection.icon(for: iconStyle),
+                circleColor: Color.red,
                 label: LocalizedStringKey(selection.title)
             ) {
                 BeansHaptics.select()
@@ -1396,7 +1389,7 @@ private struct BeansLiquidBottomBar: View {
             if searchTabVisible {
                 circleButton(
                     icon: "magnifyingglass",
-                    tint: selection == .search ? Color.red : Color.primary,
+                    circleColor: Color.black,
                     label: "搜索"
                 ) {
                     BeansHaptics.select()
@@ -1409,18 +1402,24 @@ private struct BeansLiquidBottomBar: View {
         }
     }
 
+    /// 收起态圆钮：外层液态玻璃圆，内层实心圆底（左红/右黑）+ 白色 filled 图标，
+    /// 照原版参考图。
     private func circleButton(
         icon: String,
-        tint: Color,
+        circleColor: Color,
         label: LocalizedStringKey,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
-            Image(systemName: icon)
-                .font(.system(size: 22, weight: .semibold))
-                .foregroundStyle(tint)
-                .frame(width: 54, height: 54)
-                .contentShape(Circle())
+            ZStack {
+                Circle().fill(circleColor)
+                Image(systemName: icon)
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(Color.white)
+            }
+            .frame(width: 40, height: 40)
+            .frame(width: 54, height: 54)
+            .contentShape(Circle())
         }
         .buttonStyle(.plain)
         .modifier(BeansLiquidSurface(shape: Circle()))
@@ -1441,8 +1440,8 @@ private struct BeansLiquidBottomBar: View {
     }
 }
 
-/// 底栏表面：纯系统 glassEffect 液态玻璃，只垫极淡 tint（≤0.08）保可读，
-/// 不再垫 regularMaterial/背景色磨砂实底（那会成实白一坨、没液态感）。
+/// 底栏表面：纯系统 glassEffect 液态玻璃，内容透过玻璃清晰可见，
+/// 不垫实白/磨砂底（那会成实白一坨、没液态感），只留细描边和轻阴影。
 /// 用户关掉液态玻璃时退回 ultraThinMaterial。
 @available(iOS 26.0, *)
 private struct BeansLiquidSurface<S: InsettableShape>: ViewModifier {
@@ -1452,23 +1451,20 @@ private struct BeansLiquidSurface<S: InsettableShape>: ViewModifier {
 
     @ViewBuilder
     func body(content: Content) -> some View {
-        let base = content
-            .background {
-                shape.fill((colorScheme == .dark ? Color.black : Color.white).opacity(0.06))
-                    .shadow(color: .black.opacity(colorScheme == .dark ? 0.30 : 0.12),
-                            radius: 14, y: 5)
-            }
-            .overlay {
-                shape.strokeBorder(
-                    Color.primary.opacity(colorScheme == .dark ? 0.14 : 0.08),
-                    lineWidth: 0.5
-                )
-                .allowsHitTesting(false)
-            }
+        let outlined = content.overlay {
+            shape.strokeBorder(
+                Color.primary.opacity(colorScheme == .dark ? 0.14 : 0.08),
+                lineWidth: 0.5
+            )
+            .allowsHitTesting(false)
+        }
         if disableLiquidGlass {
-            base.background { shape.fill(.ultraThinMaterial) }
+            outlined.background { shape.fill(.ultraThinMaterial) }
         } else {
-            base.glassEffect(.regular.interactive(), in: shape)
+            outlined
+                .glassEffect(.regular.interactive(), in: shape)
+                .shadow(color: .black.opacity(colorScheme == .dark ? 0.30 : 0.12),
+                        radius: 14, y: 5)
         }
     }
 }

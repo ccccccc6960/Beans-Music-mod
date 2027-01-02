@@ -728,52 +728,24 @@ struct BeansSheetModifier: ViewModifier {
 /// 底栏展开状态：true 时 RootView 自绘一体胶囊底栏，
 /// false 时收起为左圆（当前页）+播放条+右圆（搜索）。
 // MARK: - 顶部滚动边缘液态渐变（scroll edge effect）
-// 只用 iOS 26 原生 scroll edge effect + 透明 safeAreaBar 锚定：液态磨砂只在
-// 屏幕最顶上一小段，往下自然渐变变清楚。不要再自绘 overlay 带子——旧做法糊成
-// 一条带子铺到内容区、还压时间；只挂 style 没 bar 锚定又淡到看不出来。
-// 旧系统直接不用，避免厚磨砂带。
+// 只用 iOS 26 原生 scroll edge effect + 透明 safeAreaBar 锚定：系统液态
+// 磨砂只在屏幕最顶上一小段，往下自然渐变变清楚。不要自绘 overlay 带子。
 struct BeansTopScrollEdgeModifier: ViewModifier {
     var fadeLength: CGFloat = 20
-    @Environment(\.colorScheme) private var colorScheme
     @ViewBuilder
     func body(content: Content) -> some View {
-        // 顶部渐变 overlay：只在最顶上约 90pt（含状态栏区），最顶最浓、
-        // 往下渐变到透明，内容上滑从顶部下滚时在渐变下模糊淡出、越往下越清楚。
-        // 无硬边、不挡触摸；iOS 26 再叠系统原生 soft scroll edge。
-        let overlaid = content.overlay(alignment: .top) {
-            ZStack {
-                Rectangle()
-                    .fill(.ultraThinMaterial)
-                    .mask {
-                        LinearGradient(
-                            stops: [
-                                Gradient.Stop(color: .black, location: 0),
-                                Gradient.Stop(color: .black.opacity(0.55), location: 0.45),
-                                Gradient.Stop(color: .clear, location: 1)
-                            ],
-                            startPoint: .top, endPoint: .bottom
-                        )
-                    }
-                LinearGradient(
-                    stops: [
-                        Gradient.Stop(color: Color(uiColor: .systemBackground).opacity(0.85), location: 0),
-                        Gradient.Stop(color: Color(uiColor: .systemBackground).opacity(0.35), location: 0.55),
-                        Gradient.Stop(color: Color(uiColor: .systemBackground).opacity(0), location: 1)
-                    ],
-                    startPoint: .top, endPoint: .bottom
-                )
-            }
-            .frame(height: 90)
-            .frame(maxWidth: .infinity)
-            .ignoresSafeArea(edges: .top)
-            .allowsHitTesting(false)
-        }
+        // 只用 iOS 26 系统原生顶部渐变：scroll edge effect（soft）+ 透明
+        // safeAreaBar 锚定，内容滚到顶部栏下时由系统模糊淡出。不自绘磨砂带/
+        // overlay；旧系统不加，避免厚磨砂带。
         if #available(iOS 26, *) {
-            overlaid
+            content
+                .safeAreaBar(edge: .top, spacing: 0) {
+                    Color.clear.frame(height: 12)
+                }
                 .scrollEdgeEffectStyle(.soft, for: .top)
                 .scrollEdgeEffectHidden(false, for: .top)
         } else {
-            overlaid
+            content
         }
     }
 }
