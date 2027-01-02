@@ -1,0 +1,138 @@
+name: Patch home recommended playlists
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: write
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Patch and commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euxo pipefail
+          test ! -d BeansTests
+          python3 - <<'PY'
+          import pathlib, re
+          def load(p): return pathlib.Path(p).read_text()
+          def save(p,t): pathlib.Path(p).write_text(t)
+          def rep(t, old, new, name):
+              assert old in t, f"NOT FOUND: {name}"
+              print("patched:", name)
+              return t.replace(old, new, 1)
+          # --- DiscoverView: home section 新碟上架 -> 推荐歌单 (official per-platform data in personalized) ---
+          p="Beans/DiscoverView.swift"; t=load(p)
+          t=rep(t, 'case "新碟上架":\n                if source != .qq, !newAlbums.isEmpty {\n                    newAlbumsSection.onAppear { logSection("新碟上架") }\n                }', 'case "推荐歌单", "新碟上架":\n                if !personalized.isEmpty {\n                    recommendedPlaylistsSection.onAppear { logSection("推荐歌单") }\n                }', "home section switch")
+          t=rep(t, 'case "新碟上架":\n                skeletonSection(title: "新碟上架", cardHeight: isNativeClean ? 202 : 176)', 'case "推荐歌单", "新碟上架":\n                skeletonSection(title: "推荐歌单", cardHeight: isNativeClean ? 216 : 188)', "loading skeleton")
+          swift='''
+              // MARK: - 推荐歌单（同平台官方推荐：封面/标题/播放量，横滑卡片点进歌单详情）
+              private var recommendedPlaylistsSection: some View {
+                  VStack(alignment: .leading, spacing: 12) {
+                      sectionHeader(title: "推荐歌单", subtitle: "\(source.displayName)官方推荐")
+                      ScrollView(.horizontal, showsIndicators: false) {
+                          LazyHStack(alignment: .top, spacing: 14) {
+                              ForEach(Array(personalized.prefix(18))) { playlist in
+                                  recommendedPlaylistCard(playlist)
+                              }
+                          }
+                          .padding(.horizontal, 16)
+                      }
+                  }
+              }
+              private func recommendedPlaylistCard(_ playlist: Playlist) -> some View {
+                  let side: CGFloat = isNativeClean ? 148 : 124
+                  return Button {
+                      openRoute(.playlist(playlist))
+                  } label: {
+                      VStack(alignment: .leading, spacing: 7) {
+                          CoverImage(url: playlist.coverURL, size: side)
+                              .overlay(alignment: .bottomTrailing) {
+                                  if playlist.playCount > 0 {
+                                      HStack(spacing: 3) {
+                                          Image(systemName: "play.fill")
+                                              .font(.system(size: 8, weight: .bold))
+                                          Text(formatPlayCount(playlist.playCount))
+                                              .font(.system(size: 11, weight: .semibold))
+                                      }
+                                      .foregroundColor(.white)
+                                      .padding(.horizontal, 7)
+                                      .padding(.vertical, 3)
+                                      .background(Color.black.opacity(0.45))
+                                      .clipShape(Capsule())
+                                      .padding(6)
+                                  }
+                              }
+                          Text(playlist.name)
+                              .font(.system(size: 14, weight: .medium))
+                              .foregroundColor(AppTheme.textPrimary)
+                              .lineLimit(2)
+                              .multilineTextAlignment(.leading)
+                              .frame(width: side, height: 36, alignment: .topLeading)
+                          Text(recommendedPlaylistSubtitle(playlist))
+                              .font(.system(size: 12))
+                              .foregroundColor(AppTheme.textSecondary)
+                              .lineLimit(1)
+                              .frame(width: side, height: 14, alignment: .leading)
+                      }
+                      .frame(width: side)
+                  }
+                  .buttonStyle(.plain)
+              }
+              private func recommendedPlaylistSubtitle(_ playlist: Playlist) -> String {
+                  if playlist.playCount > 0 {
+                      return "▶ " + formatPlayCount(playlist.playCount) + "次播放"
+                  }
+                  if !playlist.creatorName.isEmpty { return playlist.creatorName }
+                  return playlist.trackCount > 0 ? "\(playlist.trackCount)首" : ""
+              }
+              private func formatPlayCount(_ count: Int) -> String {
+                  if count >= 100_000_000 { return String(format: "%.1f亿", Double(count) / 100_000_000) }
+                  if count >= 10_000 { return String(format: "%.1f万", Double(count) / 10_000) }
+                  return "\(count)"
+              }
+          '''
+          t=rep(t, "    // MARK: - 新碟与歌手", swift + "\n    // MARK: - 新碟与歌手", "insert recommendedPlaylistsSection")
+          save(p,t)
+          # --- SectionOrderStore: default + migration preserving position ---
+          p="Beans/SectionOrderStore.swift"; t=load(p)
+          t=rep(t, 'homeDefaults = ["每日推荐", "新碟上架", "歌手", "排行榜"]', 'homeDefaults = ["每日推荐", "推荐歌单", "歌手", "排行榜"]', "homeDefaults")
+          t=rep(t, "var order = saved.filter { defaults.contains($0) }", 'var rawOrder = saved\n        if key == homeKey {\n            rawOrder = rawOrder.map { $0 == "新碟上架" ? "推荐歌单" : $0 }\n        }\n        var order = rawOrder.filter { defaults.contains($0) }\n        var seenSections = Set<String>()\n        order = order.filter { seenSections.insert($0).inserted }', "section migration")
+          save(p,t)
+          # --- QQ: listennum is play count, not track count ---
+          p="Beans/QQMusicAPI.swift"; t=load(p)
+          t=rep(t, 'trackCount: intValue(item, ["listennum", "listen_num", "playnum", "songnum"]),', 'trackCount: intValue(item, ["songnum", "song_num", "song_count", "trackCount"]),\n                playCount: intValue(item, ["listennum", "listen_num", "playnum", "play_num", "playCount", "listencnt"]),', "QQ hotRecommend playCount")
+          t2,n=re.subn(r'trackCount: count,(\s+)creatorName: "QQ音乐"', r'trackCount: 0, playCount: count,\1creatorName: "QQ音乐"', t)
+          print("QQ regex fallback playCount replacements:", n); t=t2
+          t2,n=re.subn(r'(trackCount: intValue\(item, \["songnum"\]\),)', r'\1\n                playCount: intValue(item, ["listennum", "listen_num", "playnum", "play_num", "playCount"]),', t)
+          print("QQ recommend fallback playCount replacements:", n); t=t2
+          save(p,t)
+          # --- Kugou: parse play count in playlist mapping ---
+          p="Beans/KugouMusicAPI.swift"; lines=load(p).split("\n"); out=[]; added=0
+          for i,line in enumerate(lines):
+              out.append(line)
+              if 'trackCount: intValue(item, ["songcount"' in line:
+                  nxt=lines[i+1] if i+1<len(lines) else ""
+                  if "playCount" not in nxt:
+                      indent=line[:len(line)-len(line.lstrip())]
+                      out.append(indent+'playCount: intValue(item, ["play_count", "playcount", "playCount", "play_num", "playnum", "listen_count", "listennum", "listen_num"]),')
+                      added+=1
+          print("Kugou playCount insertions:", added)
+          assert added>=1, "Kugou trackCount line not found"
+          save(p,"\n".join(out))
+          print("ALL PATCHES OK")
+          PY
+          grep -n "推荐歌单" Beans/DiscoverView.swift Beans/SectionOrderStore.swift | head -20
+          grep -n "playCount" Beans/QQMusicAPI.swift Beans/KugouMusicAPI.swift | head -20
+          grep -n "BeansTests" project.yml || echo "project.yml clean of BeansTests"
+          grep -n -A2 deploymentTarget project.yml || true
+          rm -f .github/workflows/patch-home-recommended.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git status --short
+          git commit -m "Home: replace 新碟上架 with official 推荐歌单 horizontal cards (cover/title/play count) [skip ci]"
+          git push
+          gh workflow run build-unsigned-ipa.yml --ref main
