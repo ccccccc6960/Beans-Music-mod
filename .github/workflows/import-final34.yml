@@ -1,0 +1,77 @@
+name: Import final34
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack and replace source
+        run: |
+          python3 <<'PY'
+          import os, re, shutil, zipfile, pathlib
+          ws=pathlib.Path.cwd(); zname='Beans-Music-2.0.4-final34.zip'
+          out=pathlib.Path('/tmp/src'); shutil.rmtree(out,ignore_errors=True); out.mkdir(parents=True)
+          with zipfile.ZipFile(ws/zname) as z:
+              print('zip entries:',len(z.namelist()))
+              for n in z.namelist()[:80]: print(' ',n)
+              z.extractall(out)
+          src=out
+          if not (src/'project.yml').exists():
+              cands=[p for p in out.iterdir() if p.is_dir() and (p/'project.yml').exists()]
+              assert len(cands)==1, f'project.yml root candidates={cands} top={list(out.iterdir())}'
+              src=cands[0]; print('flattening single top folder:',src.name)
+          print('source top:',sorted(p.name for p in src.iterdir()))
+          if (src/'.github').exists(): print('zip .github preserved-existing instead:',[str(p.relative_to(src)) for p in (src/'.github').rglob('*') if p.is_file()])
+          for p in list(ws.iterdir()):
+              if p.name in ('.git','.github',zname): continue
+              shutil.rmtree(p) if p.is_dir() and not p.is_symlink() else p.unlink()
+          for p in src.iterdir():
+              if p.name in ('BeansTests','__MACOSX','.github','.DS_Store',zname): continue
+              dst=ws/p.name
+              shutil.copytree(p,dst,symlinks=True) if p.is_dir() else shutil.copy2(p,dst)
+          for p in ws.rglob('.DS_Store'): p.unlink()
+          assert not (ws/'BeansTests').exists()
+          assert (ws/'project.yml').exists() and (ws/'Beans').is_dir()
+          lines=(ws/'project.yml').read_text().splitlines()
+          print('--- project.yml before cleanup ---'); print('\n'.join(lines))
+          res=[]; i=0
+          while i<len(lines):
+              line=lines[i]; stripped=line.strip(); indent=len(line)-len(line.lstrip())
+              if re.match(r'^-?\s*(target:\s*)?BeansTests\s*(:.*)?$',stripped) or stripped.startswith('BeansTests:'):
+                  i+=1
+                  while i<len(lines) and (not lines[i].strip() or len(lines[i])-len(lines[i].lstrip())>indent): i+=1
+                  continue
+              if 'BeansTests' in line:
+                  i+=1; continue
+              res.append(line); i+=1
+          lines=res; out_lines=[]; section=None; target=None
+          for line in lines:
+              stripped=line.strip(); indent=len(line)-len(line.lstrip())
+              if indent==0 and stripped.endswith(':'): section=stripped[:-1]; target=None
+              if section=='targets' and indent==2 and stripped.endswith(':'): target=stripped[:-1]
+              if re.match(r'deploymentTarget\s*:',stripped) and target:
+                  val='16.2' if target=='BeansLiveActivity' else '15.0'
+                  line=' '*indent+f'deploymentTarget: "{val}"'
+              elif section=='options' and re.match(r'iOS\s*:',stripped):
+                  line=' '*indent+'iOS: "15.0"'
+              elif 'IPHONEOS_DEPLOYMENT_TARGET' in stripped:
+                  val='16.2' if target=='BeansLiveActivity' else '15.0'
+                  line=re.sub(r'(:\s*).*$',r'\g<1>'+val,line)
+              out_lines.append(line)
+          text='\n'.join(out_lines)+'\n'
+          assert 'BeansTests' not in text
+          (ws/'project.yml').write_text(text)
+          print('--- project.yml after ---'); print(text)
+          print('root now:',sorted(p.name for p in ws.iterdir()))
+          (ws/zname).unlink()
+          PY
+          pip install -q pyyaml && python3 -c "import yaml; d=yaml.safe_load(open('project.yml')); print('targets:',list(d.get('targets',{}))); print('options:',d.get('options')); print('schemes:',d.get('schemes'))"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A -- . ':(exclude).github'
+          git status --short
+          git commit -m "Import Beans-Music 2.0.4 final34 [skip ci]"
+          git push
