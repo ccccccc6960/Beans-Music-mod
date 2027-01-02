@@ -821,7 +821,7 @@ extension View {
     @ViewBuilder
     func beansHomeNavigationBarTransparent() -> some View {
         if #available(iOS 26, *) {
-            self.beansNavigationBarBackgroundHidden()
+            self.toolbarBackground(.hidden, for: .navigationBar)
         } else {
             self
         }
@@ -988,7 +988,10 @@ struct CoverImage: View {
         // Do not synchronously decode disk cache entries from body. A scroll can
         // create many CoverImage values in one frame, so body only reads the
         // loader's in-memory result while disk rehydration runs off the main thread.
-        let cachedImage = imageLoader.image(for: resolvedURL)
+        // 同步命中内存缓存（预取/已显示过的封面）时切歌瞬间立即显示，
+        // 不等 onChange/load 的异步回调，避免封面慢于歌名歌词。
+        let cachedImage = BeansCoverImageStore.memoryImage(for: resolvedURL)
+            ?? imageLoader.image(for: resolvedURL)
         RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
             .fill(Color.beansGlassFill)
             .frame(width: size * max(aspectRatio, 0.1), height: size)
@@ -1111,6 +1114,12 @@ final class BeansCoverImageStore {
 
     /// Rehydrate persisted covers away from SwiftUI's rendering path. The
     /// completion always returns on the main queue so callers can update view state.
+    /// 仅查内存缓存（不读磁盘），可在 SwiftUI body 中同步调用。
+    static func memoryImage(for url: URL?) -> UIImage? {
+        guard let url, !url.isFileURL else { return nil }
+        return memoryCache.object(forKey: url as NSURL)
+    }
+
     static func loadCachedImage(for url: URL, completion: @escaping (UIImage?) -> Void) {
         if url.isFileURL {
             DispatchQueue.main.async {
@@ -1192,7 +1201,10 @@ final class BeansCoverImageStore {
             let (data, response) = try await session.data(for: request)
             guard let http = response as? HTTPURLResponse,
                   200..<300 ~= http.statusCode,
-                  !data.isEmpty else { return }
+                  let image = UIImage(data: data) else { return }
+            // 预取必须进内存缓存，否则切歌时仍要异步读盘解码，封面慢于歌名。
+            let cost = Int(image.size.width * image.size.height * image.scale * image.scale * 4)
+            memoryCache.setObject(image, forKey: url as NSURL, cost: max(cost, 1))
             // 显式写入磁盘缓存，兼容部分封面服务器没有返回可缓存响应头的情况。
             session.configuration.urlCache?.storeCachedResponse(
                 CachedURLResponse(response: response, data: data),
@@ -1252,27 +1264,32 @@ private final class BeansCoverImageLoader: ObservableObject {
     @Published private(set) var didFail = false
     private var task: Task<Void, Never>?
     private var loadedURL: URL?
+    /// 每次 load 递增；迟到的旧请求回调凭代次被丢弃，绝不覆盖新封面。
+    private var generation = 0
 
     /// SwiftUI may keep this StateObject alive while a row changes songs. Never
     /// render the previous request's bitmap during that handoff.
+    /// 严格按完整 URL 校验：同 host+path 不同参数也可能是另一首歌的封面，
+    /// 旧图一律不保留显示，宁可短暂占位也不能封面与歌曲不同步。
     func image(for url: URL?) -> UIImage? {
-        if loadedURL == url { return image }
-        // 同一封面仅参数变化刷新时保留旧图，避免详情/头像短暂发白或消失。
-        guard let loadedURL, let url,
-              loadedURL.host == url.host, loadedURL.path == url.path else { return nil }
+        guard loadedURL == url else { return nil }
         return image
     }
 
     func load(url: URL?) {
+        if loadedURL == url, image != nil { return }
+        generation += 1
+        let currentGeneration = generation
         task?.cancel()
+        task = nil
         didFail = false
         loadedURL = url
-        guard let url else {
-            image = nil
-            return
-        }
+        // 切歌瞬间同步清掉旧图；内存命中则立即换上新图，与歌名歌词同步。
+        image = BeansCoverImageStore.memoryImage(for: url)
+        guard let url else { return }
+        if image != nil { return }
         BeansCoverImageStore.loadCachedImage(for: url) { [weak self] cachedImage in
-            guard let self, self.loadedURL == url else { return }
+            guard let self, self.generation == currentGeneration, self.loadedURL == url else { return }
             if let cachedImage {
                 self.image = cachedImage
                 return
@@ -1286,7 +1303,8 @@ private final class BeansCoverImageLoader: ObservableObject {
                     var request = URLRequest(url: url)
                     request.cachePolicy = .returnCacheDataElseLoad
                     let (data, response) = try await BeansCoverImageStore.session.data(for: request)
-                    guard !Task.isCancelled, let self, self.loadedURL == url else { return }
+                    guard !Task.isCancelled, let self,
+                          self.generation == currentGeneration, self.loadedURL == url else { return }
                     guard let http = response as? HTTPURLResponse,
                           200..<300 ~= http.statusCode,
                           let image = UIImage(data: data) else {
@@ -1301,7 +1319,8 @@ private final class BeansCoverImageLoader: ObservableObject {
                     BeansCoverImageStore.memoryCache.setObject(image, forKey: url as NSURL)
                     self.image = image
                 } catch {
-                    guard !Task.isCancelled, let self, self.loadedURL == url else { return }
+                    guard !Task.isCancelled, let self,
+                          self.generation == currentGeneration, self.loadedURL == url else { return }
                     self.didFail = true
                 }
             }
@@ -1806,7 +1825,7 @@ struct BeansHideNavigationBarModifier: ViewModifier {
     @ViewBuilder
     func body(content: Content) -> some View {
         if #available(iOS 16, *) {
-            content.beansNavigationBarHidden()
+            content.toolbar(.hidden, for: .navigationBar)
         } else {
             content.navigationBarHidden(true)
         }

@@ -184,11 +184,13 @@ struct ReferencePlaybackView: View {
 
             CoverImage(
                 url: displayCoverURL,
+                song: song,
                 size: artworkSize,
                 cornerRadius: 18,
                 emptyHint: player.isBuffering ? "等待开始播放…" : nil,
                 playsCoverVideoAudio: true
             )
+            .id(song?.identityKey ?? "empty-cover")
             .frame(width: artworkSize, height: artworkSize)
             .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
             .shadow(color: .black.opacity(0.46), radius: 36, y: 18)
@@ -356,7 +358,7 @@ struct ReferencePlaybackView: View {
                 BeansHaptics.tap()
                 showLyrics = false
             } label: {
-                CoverImage(url: displayCoverURL, size: 48, cornerRadius: 10)
+                CoverImage(url: displayCoverURL, song: song, size: 48, cornerRadius: 10).id(song?.identityKey ?? "empty-cover")
                     .shadow(color: .black.opacity(0.26), radius: 9, y: 4)
             }
             .buttonStyle(GlassPressButtonStyle(scale: 0.94))
@@ -450,7 +452,7 @@ struct ReferencePlaybackView: View {
 
     private var compactQueueHeader: some View {
         HStack(spacing: 11) {
-            CoverImage(url: displayCoverURL, size: 46, cornerRadius: 10)
+            CoverImage(url: displayCoverURL, song: song, size: 46, cornerRadius: 10).id(song?.identityKey ?? "empty-cover")
                 .shadow(color: .black.opacity(0.26), radius: 9, y: 4)
 
             VStack(alignment: .leading, spacing: 3) {

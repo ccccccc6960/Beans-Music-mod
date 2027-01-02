@@ -386,7 +386,7 @@ struct RecordPlayerView: View {
     private var recordQueuePage: some View {
         VStack(spacing: 12) {
             HStack(spacing: 11) {
-                CoverImage(url: displayCoverURL, size: 46, cornerRadius: 10)
+                CoverImage(url: displayCoverURL, song: song, size: 46, cornerRadius: 10).id(song?.identityKey ?? "empty-cover")
                     .shadow(color: .black.opacity(0.26), radius: 9, y: 4)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(song?.name ?? "未在播放")
@@ -905,6 +905,7 @@ private struct RecordModeDiscView: View {
                             emptyHint: nil,
                             playsCoverVideoAudio: playsCoverVideoAudio
                         )
+                        .id(coverURL?.absoluteString ?? "empty-cover")
                     } else {
                         ZStack {
                             LinearGradient(

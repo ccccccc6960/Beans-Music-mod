@@ -2115,7 +2115,7 @@ struct SettingsView: View {
 
                 Divider().overlay(Color.beansComment.opacity(0.15))
 
-                if #unavailable(iOS 26.0) {
+                if #unavailable(iOS 26) {
                     legacyTabBarSettings
 
                     Divider().overlay(Color.beansComment.opacity(0.15))

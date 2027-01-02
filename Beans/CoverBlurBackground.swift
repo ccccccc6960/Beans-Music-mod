@@ -42,6 +42,7 @@ final class CoverBlurView: UIView {
     private let gradientHost = UIView()
     private let tintView = UIView()
     private var currentURL: URL?
+    private var dataTask: URLSessionDataTask?
     private var animationsEnabled = true
     private static let imageCache = NSCache<NSURL, UIImage>()
     private static let blurQueue = DispatchQueue(label: "beans.coverblur", qos: .utility)
@@ -139,28 +140,18 @@ final class CoverBlurView: UIView {
 
     func load(url: URL?) {
         guard let url = CustomSongCoverStore.shared.resolvedURL(for: url) else {
+            // 清掉 currentURL，否则之后切回同一封面会被误判为已加载而永不显示。
+            currentURL = nil
+            dataTask?.cancel()
+            dataTask = nil
             imageView.image = nil
             return
         }
         // 相同封面不重复加载/重设，避免播放器高频重绘时反复赋值
         if currentURL == url { return }
         currentURL = url
-
-        if url.isFileURL, let source = CustomCoverMedia.previewImage(at: url) {
-            Self.blurQueue.async { [weak self] in
-                let blurred = Self.makeBlurredImage(source)
-                let colors = Self.extractGradientColors(from: source)
-                if let blurred {
-                    Self.imageCache.setObject(blurred, forKey: url as NSURL)
-                }
-                DispatchQueue.main.async {
-                    guard let self, self.currentURL == url else { return }
-                    if let blurred { self.setImage(blurred, animated: true) }
-                    self.applyGradient(colors)
-                }
-            }
-            return
-        }
+        dataTask?.cancel()
+        dataTask = nil
 
         if let cached = Self.imageCache.object(forKey: url as NSURL) {
             setImage(cached, animated: false)
@@ -168,21 +159,47 @@ final class CoverBlurView: UIView {
             return
         }
 
-        URLSession.shared.dataTask(with: url) { [weak self] data, _, _ in
+        // 切歌瞬间先清掉上一首的模糊背景，绝不残留在新歌上；
+        // 新封面未就绪时只显示中性渐变，迟到回调凭 currentURL 校验丢弃。
+        imageView.image = nil
+        gradientLayer.colors = [UIColor.systemGray.cgColor, UIColor.systemGray2.cgColor]
+
+        if url.isFileURL, let source = CustomCoverMedia.previewImage(at: url) {
+            blurAndApply(source, for: url)
+            return
+        }
+
+        // 优先用封面共享内存缓存（预取/大封面已加载的图），与大封面同步切换。
+        if let source = BeansCoverImageStore.memoryImage(for: url) {
+            blurAndApply(source, for: url)
+            return
+        }
+
+        // 与 CoverImage 共用同一 URLSession/缓存，预取过的封面直接命中磁盘缓存。
+        var request = URLRequest(url: url)
+        request.cachePolicy = .returnCacheDataElseLoad
+        dataTask = BeansCoverImageStore.session.dataTask(with: request) { [weak self] data, _, _ in
             guard let self, let data, let source = UIImage(data: data) else { return }
-            Self.blurQueue.async {
-                let blurred = Self.makeBlurredImage(source)
-                let colors = Self.extractGradientColors(from: source)
-                if let blurred {
-                    Self.imageCache.setObject(blurred, forKey: url as NSURL)
-                }
-                DispatchQueue.main.async { [weak self] in
-                    guard let self, self.currentURL == url else { return }
-                    if let blurred { self.setImage(blurred, animated: true) }
-                    self.applyGradient(colors)
-                }
+            BeansCoverImageStore.memoryCache.setObject(source, forKey: url as NSURL)
+            BeansCoverImageStore.persist(data: data, for: url)
+            self.blurAndApply(source, for: url)
+        }
+        dataTask?.resume()
+    }
+
+    private func blurAndApply(_ source: UIImage, for url: URL) {
+        Self.blurQueue.async { [weak self] in
+            let blurred = Self.makeBlurredImage(source)
+            let colors = Self.extractGradientColors(from: source)
+            if let blurred {
+                Self.imageCache.setObject(blurred, forKey: url as NSURL)
             }
-        }.resume()
+            DispatchQueue.main.async {
+                guard let self, self.currentURL == url else { return }
+                if let blurred { self.setImage(blurred, animated: true) }
+                self.applyGradient(colors)
+            }
+        }
     }
 
     /// 应用封面主色渐变（带过渡动画）

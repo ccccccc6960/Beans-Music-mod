@@ -167,6 +167,7 @@ final class PlayerManager: NSObject, ObservableObject {
     private var playbackStallWorkItem: DispatchWorkItem?
     /// 提前解析下一首第三方地址，切歌时直接命中 UnblockService 的短缓存。
     private var thirdPartyPrefetchTask: Task<Void, Never>?
+    private var coverPrefetchTask: Task<Void, Never>?
     private static let nowPlayingArtworkCache = NSCache<NSURL, UIImage>()
 
     private let historyKey = "beans.history"
@@ -680,6 +681,7 @@ final class PlayerManager: NSObject, ObservableObject {
         loadFailed = false
         pushHistory(song)
         savePersistedPlaybackState()
+        prefetchAdjacentCovers()
         Task {
             var urlString: String?
             var resolvedThirdParty: UnblockService.Resolved?
@@ -821,6 +823,34 @@ final class PlayerManager: NSObject, ObservableObject {
         }
         guard queue.indices.contains(nextIndex), nextIndex != currentIndex else { return nil }
         return queue[nextIndex]
+    }
+
+    private var previousSongForPrefetch: Song? {
+        guard !queue.isEmpty else { return nil }
+        let previousIndex: Int
+        if playMode == .shuffle, !playOrder.isEmpty {
+            previousIndex = playOrder[(orderPosition - 1 + playOrder.count) % playOrder.count]
+        } else {
+            previousIndex = (currentIndex - 1 + queue.count) % queue.count
+        }
+        guard queue.indices.contains(previousIndex), previousIndex != currentIndex else { return nil }
+        return queue[previousIndex]
+    }
+
+    /// 切歌时预取当前/下一首/上一首封面进共享内存缓存，
+    /// 让下一次切歌封面与歌名歌词同步秒换，不等网络/读盘。
+    private func prefetchAdjacentCovers() {
+        let songs = [currentSong, nextSongForPrefetch, previousSongForPrefetch].compactMap { $0 }
+        let urls = Set(songs.compactMap { song -> URL? in
+            let url = CustomSongCoverStore.shared.url(for: song) ?? song.coverURL
+            guard let url, !url.isFileURL else { return nil }
+            return url
+        }.filter { BeansCoverImageStore.memoryImage(for: $0) == nil })
+        guard !urls.isEmpty else { return }
+        coverPrefetchTask?.cancel()
+        coverPrefetchTask = Task.detached(priority: .userInitiated) {
+            await BeansCoverImageStore.prefetch(urls: urls)
+        }
     }
 
     /// 网易云播放地址解析：按设置音质取 URL，VIP/灰色歌曲交给第三方解锁。
@@ -2306,7 +2336,10 @@ final class PlayerManager: NSObject, ObservableObject {
         }
         if let artworkURL = CustomSongCoverStore.shared.url(for: song) ?? song.coverURL {
             let artworkKey = song.identityKey + "|" + artworkURL.absoluteString
-            if let cached = Self.nowPlayingArtworkCache.object(forKey: artworkURL as NSURL) {
+            if let cached = Self.nowPlayingArtworkCache.object(forKey: artworkURL as NSURL)
+                ?? BeansCoverImageStore.memoryImage(for: artworkURL) {
+                Self.nowPlayingArtworkCache.setObject(cached, forKey: artworkURL as NSURL)
+                lastNowPlayingArtworkKey = artworkKey
                 info[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize: cached.size) { _ in cached }
             } else if lastNowPlayingArtworkKey != artworkKey {
                 lastNowPlayingArtworkKey = artworkKey
@@ -2321,14 +2354,22 @@ final class PlayerManager: NSObject, ObservableObject {
                     }
                     if let image {
                         Self.nowPlayingArtworkCache.setObject(image, forKey: artworkURL as NSURL)
+                        BeansCoverImageStore.memoryCache.setObject(image, forKey: artworkURL as NSURL)
                         let artwork = MPMediaItemArtwork(boundsSize: image.size) { _ in image }
                         DispatchQueue.main.async {
                             guard let self,
-                                  self.currentSong?.identityKey == song.identityKey else { return }
+                                  self.currentSong?.identityKey == song.identityKey,
+                                  self.lastNowPlayingArtworkKey == artworkKey else { return }
                             guard self.nowPlayingEnabled else { return }
                             self.nowPlayingSongKey = song.identityKey
                             self.nowPlayingInfo[MPMediaItemPropertyArtwork] = artwork
                             self.publishNowPlayingInfo()
+                        }
+                    } else {
+                        // 下载失败清掉标记，下次 updateNowPlaying 可重试，不永久缺封面。
+                        DispatchQueue.main.async { [weak self] in
+                            guard let self, self.lastNowPlayingArtworkKey == artworkKey else { return }
+                            self.lastNowPlayingArtworkKey = nil
                         }
                     }
                 }
@@ -2353,7 +2394,8 @@ final class PlayerManager: NSObject, ObservableObject {
         nowPlayingInfo[MPNowPlayingInfoPropertyPlaybackRate] = isPlaying ? rate : 0.0
         nowPlayingInfo[MPMediaItemPropertyPlaybackDuration] = max(duration, song.duration)
         if let artworkURL = CustomSongCoverStore.shared.url(for: song) ?? song.coverURL,
-           let cached = Self.nowPlayingArtworkCache.object(forKey: artworkURL as NSURL) {
+           let cached = Self.nowPlayingArtworkCache.object(forKey: artworkURL as NSURL)
+            ?? BeansCoverImageStore.memoryImage(for: artworkURL) {
             nowPlayingInfo[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize: cached.size) { _ in cached }
         }
         publishNowPlayingInfo()

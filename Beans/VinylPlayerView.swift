@@ -244,6 +244,7 @@ struct VinylRecordView: View {
                             emptyHint: nil,
                             playsCoverVideoAudio: playsCoverVideoAudio
                         )
+                        .id(coverURL?.absoluteString ?? "empty-cover")
                     } else {
                         ZStack {
                             LinearGradient(

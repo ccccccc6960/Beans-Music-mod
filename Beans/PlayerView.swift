@@ -1304,7 +1304,7 @@ struct PlayerView: View {
                 BeansHaptics.tap()
                 toggleLyrics()
             } label: {
-                CoverImage(url: displayCoverURL, size: 48, cornerRadius: 10)
+                CoverImage(url: displayCoverURL, song: song, size: 48, cornerRadius: 10).id(song?.identityKey ?? "empty-cover")
                     .shadow(color: .black.opacity(0.26), radius: 9, y: 4)
             }
             .buttonStyle(GlassPressButtonStyle(scale: 0.94))
@@ -1372,7 +1372,7 @@ struct PlayerView: View {
                     BeansHaptics.tap()
                     toggleLyrics()
                 } label: {
-                    CoverImage(url: displayCoverURL, size: 48, cornerRadius: 10)
+                    CoverImage(url: displayCoverURL, song: song, size: 48, cornerRadius: 10).id(song?.identityKey ?? "empty-cover")
                         .shadow(color: .black.opacity(0.26), radius: 9, y: 4)
                 }
                 .buttonStyle(GlassPressButtonStyle(scale: 0.94))
@@ -1707,7 +1707,7 @@ struct PlayerView: View {
                             .frame(width: size * 1.10, height: size * 1.10)
                             .shadow(color: .black.opacity(0.28), radius: 22, y: 10)
 
-                        CoverImage(url: displayCoverURL, size: size, cornerRadius: cornerRadius, playsCoverVideoAudio: true)
+                        CoverImage(url: displayCoverURL, song: song, size: size, cornerRadius: cornerRadius, playsCoverVideoAudio: true).id(song?.identityKey ?? "empty-cover")
                             .frame(width: size, height: size)
                             .clipShape(Circle())
                             .modifier(CoverSpin(enabled: circularCoverSpin, isPlaying: playerVisualsActive))
@@ -1715,7 +1715,7 @@ struct PlayerView: View {
                     }
                     .frame(width: size * 1.10, height: size * 1.10)
                 } else {
-                    CoverImage(url: displayCoverURL, size: size, cornerRadius: cornerRadius, playsCoverVideoAudio: true)
+                    CoverImage(url: displayCoverURL, song: song, size: size, cornerRadius: cornerRadius, playsCoverVideoAudio: true).id(song?.identityKey ?? "empty-cover")
                         .frame(width: size, height: size)
                         .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
                         .shadow(color: .black.opacity(0.38), radius: 24, y: 12)
@@ -2044,7 +2044,7 @@ struct PlayerView: View {
             Button {
                 toggleLyrics()
             } label: {
-                CoverImage(url: displayCoverURL, size: 48, cornerRadius: 12)
+                CoverImage(url: displayCoverURL, song: song, size: 48, cornerRadius: 12).id(song?.identityKey ?? "empty-cover")
                     .shadow(color: .black.opacity(0.26), radius: 9, y: 4)
             }
             .buttonStyle(GlassPressButtonStyle(scale: 0.94))
@@ -2222,7 +2222,7 @@ struct PlayerView: View {
                 BeansHaptics.tap()
                 toggleLyrics()
             } label: {
-                CoverImage(url: displayCoverURL, size: 48, cornerRadius: 10)
+                CoverImage(url: displayCoverURL, song: song, size: 48, cornerRadius: 10).id(song?.identityKey ?? "empty-cover")
                     .shadow(color: .black.opacity(0.26), radius: 9, y: 4)
             }
             .buttonStyle(GlassPressButtonStyle(scale: 0.94))
@@ -2524,6 +2524,7 @@ struct PlayerView: View {
                     // 封面（静态）
                     CoverImage(
                         url: displayCoverURL,
+                        song: song,
                         size: size,
                         cornerRadius: coverRadius,
                         emptyHint: player.isBuffering ? "等待开始播放…" : nil,
@@ -2658,6 +2659,7 @@ struct PlayerView: View {
                     ZStack(alignment: .bottomLeading) {
                         CoverImage(
                             url: displayCoverURL,
+                            song: song,
                             size: panelWidth - 28,
                             cornerRadius: 24,
                             emptyHint: player.isBuffering ? "等待开始播放…" : nil
@@ -2953,7 +2955,7 @@ struct PlayerView: View {
                 Button {
                     toggleLyrics()
                 } label: {
-                    CoverImage(url: displayCoverURL, size: 48, cornerRadius: circularCover ? 24 : 12)
+                    CoverImage(url: displayCoverURL, song: song, size: 48, cornerRadius: circularCover ? 24 : 12).id(song?.identityKey ?? "empty-cover")
                         .matchedGeometryEffect(id: "playerCover", in: coverNS)
                         .modifier(CoverSpin(enabled: circularCover && circularCoverSpin, isPlaying: playerVisualsActive))
                         .overlay {
